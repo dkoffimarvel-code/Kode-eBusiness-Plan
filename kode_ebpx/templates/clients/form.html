@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Client{% endblock %}
+{% block content %}
+<h4>{{ 'Modifier le client ' ~ c.name if c else 'Nouveau client' }}</h4>
+<form method="post" class="card p-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row g-2">
+  <div class="col-md-6"><label class="form-label">Nom / raison sociale *</label><input class="form-control" name="name" value="{{ c.name if c else request.form.get('name','') }}" required></div>
+  <div class="col-md-3"><label class="form-label">Code client</label><input class="form-control" name="code" value="{{ c.code if c else '' }}" placeholder="automatique"></div>
+  <div class="col-md-3"><label class="form-label">Forme juridique</label><input class="form-control" name="legal_form" value="{{ c.legal_form or '' if c else '' }}"></div>
+  <div class="col-md-6"><label class="form-label">Domaine / secteur d'activité *</label>
+    {% if c %}<input class="form-control" value="{{ c.domain.name }}" disabled><div class="form-text">Le domaine détermine le modèle de business plan : il n'est pas modifiable après création.</div>
+    {% else %}<select class="form-select" name="domain_id" required><option value="">— choisir —</option>{% for d in domains %}<option value="{{ d.id }}" {% if not d.active_template %}disabled{% endif %} {% if request.form.get('domain_id')|int == d.id %}selected{% endif %}>{{ d.name }}{% if not d.active_template %} (aucun modèle){% endif %}</option>{% endfor %}</select>
+    <div class="form-text">À la validation, le modèle de business plan prédéfini du domaine est généré et associé au client.</div>{% endif %}</div>
+  <div class="col-md-3"><label class="form-label">Devise</label><select class="form-select" name="currency_id">{% for cur in currencies %}<option value="{{ cur.id }}" {% if (c and c.currency_id==cur.id) or (not c and cur.id==g.company.base_currency_id) %}selected{% endif %}>{{ cur.code }} – {{ cur.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><label class="form-label">N° contribuable / RCCM</label><input class="form-control" name="tax_id" value="{{ c.tax_id or '' if c else '' }}"></div>
+  {% if not c %}<div class="col-md-12"><label class="form-label">Nom du business plan *</label><input class="form-control" name="bp_name" value="{{ request.form.get('bp_name','') }}" placeholder="Ex. : Business plan usine 5 T/h – scénario de base" required></div>{% endif %}
+  <div class="col-md-4"><label class="form-label">Contact</label><input class="form-control" name="contact_name" value="{{ c.contact_name or '' if c else '' }}"></div>
+  <div class="col-md-4"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" value="{{ c.email or '' if c else '' }}"></div>
+  <div class="col-md-4"><label class="form-label">Téléphone</label><input class="form-control" name="phone" value="{{ c.phone or '' if c else '' }}"></div>
+  <div class="col-md-6"><label class="form-label">Adresse</label><input class="form-control" name="address" value="{{ c.address or '' if c else '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Ville</label><input class="form-control" name="city" value="{{ c.city or '' if c else '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Pays</label><input class="form-control" name="country" value="{{ c.country or '' if c else '' }}"></div>
+  <div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2">{{ c.notes or '' if c else '' }}</textarea></div>
+</div>
+<div class="mt-3"><button class="btn btn-primary">{{ 'Enregistrer' if c else 'Créer le client et générer son business plan' }}</button> <a class="btn btn-light" href="{{ url_for('clients.client_view', client_id=c.id) if c else url_for('clients.clients') }}">Annuler</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Mon profil{% endblock %}
+{% block content %}
+<h4>Mon profil</h4>
+<form method="post" class="card p-3" style="max-width:560px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="mb-2"><label class="form-label">Identifiant de connexion</label><input class="form-control" name="username" value="{{ current_user.username }}" required></div>
+  <div class="mb-2"><label class="form-label">Nom complet</label><input class="form-control" name="full_name" value="{{ current_user.full_name or '' }}"></div>
+  <div class="mb-2"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" value="{{ current_user.email or '' }}"></div>
+  <hr>
+  <div class="row g-2">
+    <div class="col"><label class="form-label">Nouveau mot de passe</label><input class="form-control" type="password" name="new_password" autocomplete="new-password"></div>
+    <div class="col"><label class="form-label">Confirmation</label><input class="form-control" type="password" name="new_password2" autocomplete="new-password"></div>
+  </div>
+  <div class="form-text mb-2">Laisser vide pour conserver le mot de passe actuel.</div>
+  <div class="mb-3"><label class="form-label">Mot de passe actuel <span class="text-danger">*</span></label><input class="form-control" type="password" name="current_password" required></div>
+  <button class="btn btn-primary">Enregistrer</button>
+</form>
+{% endblock %}

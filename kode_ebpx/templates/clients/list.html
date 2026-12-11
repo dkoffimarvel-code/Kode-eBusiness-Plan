@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Clients{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h4>Clients</h4>{% if can('clients.edit') %}<a class="btn btn-primary" href="{{ url_for('clients.client_new') }}"><i class="bi bi-plus-lg"></i> Nouveau client</a>{% endif %}</div>
+<form class="row g-2 mb-3"><div class="col-md-4"><input class="form-control form-control-sm" name="q" value="{{ search }}" placeholder="Rechercher (nom, code, ville)"></div>
+<div class="col-md-4"><select class="form-select form-select-sm" name="domaine" onchange="this.form.submit()"><option value="">Tous les domaines</option>{% for d in domains %}<option value="{{ d.id }}" {% if d.id==domain_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+<div class="col-md-2"><button class="btn btn-sm btn-outline-secondary">Filtrer</button></div></form>
+<div class="card"><table class="table table-hover mb-0"><thead><tr><th>Code</th><th>Client</th><th>Domaine d'activité</th><th>Ville / pays</th><th>Devise</th><th>Business plans</th></tr></thead><tbody>
+{% for c in clients %}<tr><td>{{ c.code }}</td><td><a href="{{ url_for('clients.client_view', client_id=c.id) }}"><b>{{ c.name }}</b></a></td><td>{{ c.domain.name }}</td><td>{{ c.city or '' }}{% if c.country %}, {{ c.country }}{% endif %}</td><td>{{ c.currency.code }}</td><td>{{ c.business_plans|length }}</td></tr>
+{% else %}<tr><td colspan="6" class="text-muted p-3">Aucun client.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

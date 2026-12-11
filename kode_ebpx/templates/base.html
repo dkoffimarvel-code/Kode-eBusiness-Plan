@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · ERP Kode eBPx</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+{% set ep = request.endpoint or '' %}
+<nav class="sidebar">
+  <a class="brand" href="{{ url_for('main.index') }}"><i class="bi bi-graph-up-arrow"></i> Kode eBPx<small>ERP business plans</small></a>
+  <div class="section">Activité</div>
+  <a class="nav-link {% if ep=='main.index' %}active{% endif %}" href="{{ url_for('main.index') }}"><i class="bi bi-speedometer2 me-2"></i>Tableau de bord</a>
+  {% if can('clients.view') %}<a class="nav-link {% if ep.startswith('clients.') %}active{% endif %}" href="{{ url_for('clients.clients') }}"><i class="bi bi-people me-2"></i>Clients</a>{% endif %}
+  {% if can('bp.view') %}<a class="nav-link {% if ep.startswith('bps.') %}active{% endif %}" href="{{ url_for('bps.bp_list') }}"><i class="bi bi-journal-richtext me-2"></i>Business plans</a>{% endif %}
+  {% if can('domains.manage') or can('company.settings') or current_user.is_admin %}<div class="section">Paramétrage</div>{% endif %}
+  {% if can('company.settings') %}<a class="nav-link {% if ep=='company.settings' %}active{% endif %}" href="{{ url_for('company.settings') }}"><i class="bi bi-sliders me-2"></i>Société &amp; devises</a>{% endif %}
+  {% if can('domains.manage') %}<a class="nav-link {% if ep.startswith('domains.') %}active{% endif %}" href="{{ url_for('domains.domains') }}"><i class="bi bi-diagram-3 me-2"></i>Domaines &amp; modèles</a>{% endif %}
+  {% if current_user.is_admin %}<a class="nav-link {% if ep=='company.currencies' %}active{% endif %}" href="{{ url_for('company.currencies') }}"><i class="bi bi-currency-exchange me-2"></i>Devises</a>{% endif %}
+  {% if current_user.is_admin or can('users.manage') %}<div class="section">Administration</div>{% endif %}
+  {% if current_user.is_admin %}<a class="nav-link {% if ep.startswith('company.compan') %}active{% endif %}" href="{{ url_for('company.companies') }}"><i class="bi bi-buildings me-2"></i>Sociétés</a>{% endif %}
+  {% if current_user.is_admin or can('users.manage') %}<a class="nav-link {% if ep in ('admin.users','admin.user_form') %}active{% endif %}" href="{{ url_for('admin.users') }}"><i class="bi bi-person-gear me-2"></i>Utilisateurs &amp; accès</a>{% endif %}
+  {% if current_user.is_admin %}<a class="nav-link {% if ep.startswith('admin.role') %}active{% endif %}" href="{{ url_for('admin.roles') }}"><i class="bi bi-shield-lock me-2"></i>Rôles &amp; droits</a>{% endif %}
+  {% if current_user.is_admin or can('users.manage') %}<a class="nav-link {% if ep=='main.journal' %}active{% endif %}" href="{{ url_for('main.journal') }}"><i class="bi bi-clock-history me-2"></i>Journal d'audit</a>{% endif %}
+  <div class="section">v{{ app_version }}</div>
+</nav>
+<div class="main">
+  <div class="topbar d-flex align-items-center justify-content-between">
+    <div class="dropdown">
+      {% if g.company %}
+      <button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-building"></i> {{ g.company.name }} <span class="badge text-bg-light">{{ g.company.base_currency.code }}</span></button>
+      <ul class="dropdown-menu">
+        <li><h6 class="dropdown-header">Changer de société</h6></li>
+        {% for c in g.companies %}<li><a class="dropdown-item {% if c.id==g.company.id %}active{% endif %}" href="{{ url_for('main.switch_company', company_id=c.id) }}">{{ c.code }} – {{ c.name }}</a></li>{% endfor %}
+      </ul>
+      {% else %}<span class="text-danger">Aucune société accessible</span>{% endif %}
+    </div>
+    <div class="dropdown">
+      <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-person-circle"></i> {{ current_user }}{% if current_user.is_admin %} <span class="badge text-bg-warning">admin</span>{% endif %}</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-key"></i> Mon profil / mot de passe</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right"></i> Déconnexion</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="content">
+    {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}
+      <div class="alert alert-{{ cat if cat != 'message' else 'info' }} alert-dismissible fade show py-2">{{ m }}<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button></div>
+    {% endfor %}{% endwith %}
+    {% block content %}{% endblock %}
+  </div>
+</div>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

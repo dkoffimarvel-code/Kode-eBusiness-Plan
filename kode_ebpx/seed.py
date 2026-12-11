@@ -1,0 +1,102 @@
+"""Initialisation de la base : devises, rôles, administrateur, société, domaines."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from flask import current_app
+
+from . import presets
+from .extensions import db
+from .models import PERMISSION_CODES, Company, Currency, Domain, ExchangeRate, Role, User
+from .services import DEFAULT_CURRENCIES, add_template
+
+DEFAULT_ROLES = {
+    "Administrateur société": ("Tous les droits sur la société", PERMISSION_CODES),
+    "Analyste financier": (
+        "Clients et business plans : création, saisie, export",
+        ["clients.view", "clients.edit", "bp.view", "bp.edit", "bp.export"],
+    ),
+    "Validateur": (
+        "Consultation, validation et export des business plans",
+        ["clients.view", "bp.view", "bp.validate", "bp.export"],
+    ),
+    "Lecteur": ("Consultation seule", ["clients.view", "bp.view"]),
+}
+
+
+def seed_reference_data():
+    for code, name, symbol, dec in DEFAULT_CURRENCIES:
+        if not Currency.query.filter_by(code=code).first():
+            db.session.add(Currency(code=code, name=name, symbol=symbol, decimals=dec))
+    db.session.flush()
+    for name, (desc, perms) in DEFAULT_ROLES.items():
+        if not Role.query.filter_by(name=name).first():
+            r = Role(name=name, description=desc)
+            r.permissions = perms
+            db.session.add(r)
+    db.session.flush()
+
+
+def seed_admin():
+    if User.query.filter_by(is_admin=True).first():
+        return None
+    cfg = current_app.config
+    admin = User(username=cfg["ADMIN_USERNAME"], full_name="Administrateur", is_admin=True)
+    admin.set_password(cfg["ADMIN_PASSWORD"])
+    db.session.add(admin)
+    return admin
+
+
+def seed_company():
+    if Company.query.first():
+        return None
+    xof = Currency.query.filter_by(code="XOF").one()
+    c = Company(code="KODE", name="Kode", base_currency=xof, amount_unit=1000, country="Côte d'Ivoire")
+    db.session.add(c)
+    db.session.flush()
+    eur = Currency.query.filter_by(code="EUR").one()
+    usd = Currency.query.filter_by(code="USD").one()
+    # Parité fixe FCFA/EUR ; USD indicatif, à mettre à jour dans le paramétrage de la société
+    db.session.add(ExchangeRate(company=c, from_currency=eur, to_currency=xof, rate=655.957))
+    db.session.add(ExchangeRate(company=c, from_currency=usd, to_currency=xof, rate=round(655.957 / 1.09, 3)))
+    return c
+
+
+def seed_domains():
+    """Crée les domaines prédéfinis et charge leurs modèles quand ils sont disponibles."""
+    loaded = []
+    gen = Domain.query.filter_by(code=presets.GENERIQUE["code"]).first()
+    if gen is None:
+        gen = Domain(code=presets.GENERIQUE["code"], name=presets.GENERIQUE["name"],
+                     description=presets.GENERIQUE["description"])
+        db.session.add(gen)
+        db.session.flush()
+    if not gen.templates:
+        add_template(gen, presets.GENERIQUE["template_name"], "modele_generique.xlsx",
+                     presets.build_generic_workbook(), presets.GENERIQUE["config"],
+                     presets.GENERIQUE["currency_code"], presets.GENERIQUE["amount_unit"])
+        loaded.append(gen.name)
+
+    p = presets.CAOUTCHOUC
+    dom = Domain.query.filter_by(code=p["code"]).first()
+    if dom is None:
+        dom = Domain(code=p["code"], name=p["name"], description=p["description"])
+        db.session.add(dom)
+        db.session.flush()
+    if not dom.templates:
+        path = Path(current_app.config["MODELES_DIR"]) / p["file"]
+        if path.is_file():
+            add_template(dom, p["template_name"], p["file"], path.read_bytes(), p["config"],
+                         p["currency_code"], p["amount_unit"])
+            loaded.append(dom.name)
+    return loaded
+
+
+def init_database():
+    db.create_all()
+    seed_reference_data()
+    seed_admin()
+    seed_company()
+    loaded = seed_domains()
+    db.session.commit()
+    return loaded

@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Utilisateur{% endblock %}
+{% block content %}
+<h4>{{ 'Utilisateur ' ~ u.username if u else 'Nouvel utilisateur' }}</h4>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="card p-3 mb-3"><div class="row g-2">
+  <div class="col-md-4"><label class="form-label">Identifiant *</label><input class="form-control" name="username" value="{{ u.username if u else '' }}" required></div>
+  <div class="col-md-4"><label class="form-label">Nom complet</label><input class="form-control" name="full_name" value="{{ u.full_name or '' if u else '' }}"></div>
+  <div class="col-md-4"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" value="{{ u.email or '' if u else '' }}"></div>
+  <div class="col-md-4"><label class="form-label">{{ 'Nouveau mot de passe' if u else 'Mot de passe *' }}</label><input class="form-control" type="password" name="password" autocomplete="new-password" {% if not u %}required minlength="6"{% endif %}></div>
+  <div class="col-md-4"><label class="form-label">Société par défaut</label><select class="form-select" name="default_company_id"><option value="">—</option>{% for c in companies %}<option value="{{ c.id }}" {% if u and u.default_company_id==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-4 pt-4">
+    {% if u %}<div class="form-check"><input class="form-check-input" type="checkbox" name="active" id="act" {% if u.active %}checked{% endif %}><label class="form-check-label" for="act">Compte actif</label></div>{% endif %}
+    {% if current_user.is_admin %}<div class="form-check"><input class="form-check-input" type="checkbox" name="is_admin" id="adm" {% if u and u.is_admin %}checked{% endif %}><label class="form-check-label" for="adm">Super-administrateur (tous droits, toutes sociétés)</label></div>{% endif %}
+  </div>
+</div></div>
+<div class="card mb-3"><div class="card-header bg-white fw-semibold">Droits d'accès par société</div>
+<div class="card-body">
+{% for c in companies %}{% set a = u.access_for(c.id) if u else None %}
+<div class="border rounded p-2 mb-2">
+  <div class="row g-2 align-items-center"><div class="col-md-4 fw-semibold">{{ c.code }} – {{ c.name }}</div>
+  <div class="col-md-4"><select class="form-select form-select-sm" name="role_{{ c.id }}"><option value="">Aucun accès</option>{% for r in roles %}<option value="{{ r.id }}" {% if a and a.role_id==r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-4"><a class="small" data-bs-toggle="collapse" href="#fine{{ c.id }}">Ajuster les droits individuellement…</a></div></div>
+  <div class="collapse {% if a and (a.extra_permissions or a.denied_permissions) %}show{% endif %}" id="fine{{ c.id }}"><table class="table table-sm mt-2 mb-0"><thead><tr><th>Droit</th><th class="text-center">Ajouter</th><th class="text-center">Retirer</th></tr></thead><tbody>
+  {% for code, grp, label in permissions %}<tr><td class="small">{{ grp }} — {{ label }}</td>
+  <td class="text-center"><input class="form-check-input" type="checkbox" name="extra_{{ c.id }}" value="{{ code }}" {% if a and code in a.extra_permissions %}checked{% endif %}></td>
+  <td class="text-center"><input class="form-check-input" type="checkbox" name="deny_{{ c.id }}" value="{{ code }}" {% if a and code in a.denied_permissions %}checked{% endif %}></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endfor %}
+</div></div>
+<button class="btn btn-primary">Enregistrer</button> <a class="btn btn-light" href="{{ url_for('admin.users') }}">Annuler</a>
+</form>
+{% endblock %}

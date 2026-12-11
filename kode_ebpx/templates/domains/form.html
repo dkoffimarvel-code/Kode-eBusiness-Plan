@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Domaine{% endblock %}
+{% block content %}
+<h4>{{ 'Domaine : ' ~ d.name if d else "Nouveau domaine d'activité" }}</h4>
+<form method="post" class="card p-3 mb-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row g-2"><div class="col-md-3"><label class="form-label">Code *</label><input class="form-control" name="code" value="{{ d.code if d else '' }}" required></div>
+<div class="col-md-9"><label class="form-label">Nom *</label><input class="form-control" name="name" value="{{ d.name if d else '' }}" required></div>
+<div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="2">{{ d.description or '' if d else '' }}</textarea></div></div>
+{% if d %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="active" id="act" {% if d.active %}checked{% endif %}><label class="form-check-label" for="act">Domaine actif (proposé à la création des clients)</label></div>
+{% else %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="init_generic" id="ig" checked><label class="form-check-label" for="ig">Initialiser avec le modèle générique (remplaçable ensuite par un classeur Excel)</label></div>{% endif %}
+<div class="mt-3"><button class="btn btn-primary">Enregistrer</button> <a class="btn btn-light" href="{{ url_for('domains.domains') }}">Retour</a></div>
+</form>
+{% if d %}
+<div class="card mb-3"><div class="card-header bg-white fw-semibold">Modèles de business plan du domaine</div>
+<table class="table table-sm mb-0"><thead><tr><th>Version</th><th>Nom</th><th>Fichier</th><th>Devise / unité</th><th>Business plans</th><th>Importé le</th><th>Actif</th><th></th></tr></thead><tbody>
+{% for t in d.templates %}<tr><td>v{{ t.version }}</td><td>{{ t.name }}</td><td class="small">{{ t.filename }}</td><td>{{ t.currency_code }} / {{ t.config.get('unit_label', t.amount_unit) }}</td><td>{{ usage[t.id] }}</td><td>{{ t.created_at|dt }}</td>
+<td>{% if t.is_active %}<span class="badge text-bg-success">Actif</span>{% endif %}</td>
+<td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('domains.template_form', template_id=t.id) }}">Configurer</a>
+<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('domains.download_template', template_id=t.id) }}"><i class="bi bi-download"></i></a>
+{% if not usage[t.id] %}<form class="d-inline" method="post" action="{{ url_for('domains.delete_template', template_id=t.id) }}" onsubmit="return confirm('Supprimer ce modèle ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="text-muted">Aucun modèle : importez le classeur Excel de référence du domaine.</td></tr>{% endfor %}
+</tbody></table>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('domains.upload_template', domain_id=d.id) }}" class="row g-2 p-3 border-top align-items-end">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="col-md-4"><label class="form-label small">Classeur Excel du modèle (.xlsx)</label><input class="form-control form-control-sm" type="file" name="file" accept=".xlsx,.xlsm" required></div>
+  <div class="col-md-3"><label class="form-label small">Nom du modèle</label><input class="form-control form-control-sm" name="name" placeholder="Modèle {{ d.name }}"></div>
+  <div class="col-md-1"><label class="form-label small">Devise</label><select class="form-select form-select-sm" name="currency_code">{% for cur in currencies %}<option {% if cur.code=='XOF' %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label small">Unité des montants</label><select class="form-select form-select-sm" name="amount_unit"><option value="1">Unités</option><option value="1000" selected>Milliers</option><option value="1000000">Millions</option></select></div>
+  <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="activate" id="actv" checked><label class="form-check-label small" for="actv">Activer</label></div><button class="btn btn-sm btn-primary w-100">Importer</button></div>
+  <div class="col-12 small text-muted">Convention : les constantes numériques et les cellules en police bleue sont des données d'entrée modifiables ; les formules sont recalculées par l'ERP et conservées à l'export. Textes dynamiques possibles : <code>{{ '{{client.nom}}' }}</code>, <code>{{ '{{bp.nom}}' }}</code>, <code>{{ '{{societe.nom}}' }}</code>, <code>{{ '{{devise}}' }}</code>, <code>{{ '{{date}}' }}</code>.</div>
+</form></div>
+{% endif %}
+{% endblock %}

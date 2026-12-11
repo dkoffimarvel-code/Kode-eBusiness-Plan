@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div><h4 class="mb-0">{{ c.name }} <small class="text-muted fs-6">{{ c.code }}</small></h4>
+  <div class="text-muted">{{ c.domain.name }} · {{ c.city or '' }}{% if c.country %}, {{ c.country }}{% endif %} · devise {{ c.currency.code }}</div></div>
+  <div class="text-nowrap">
+    {% if can('bp.edit') %}<a class="btn btn-primary" href="{{ url_for('bps.bp_new', client_id=c.id) }}"><i class="bi bi-plus-lg"></i> Nouveau business plan</a>{% endif %}
+    {% if can('clients.edit') %}<a class="btn btn-outline-secondary" href="{{ url_for('clients.client_edit', client_id=c.id) }}">Modifier</a>{% endif %}
+    {% if can('clients.delete') %}<form class="d-inline" method="post" action="{{ url_for('clients.client_delete', client_id=c.id) }}" onsubmit="return confirm('Supprimer ce client et TOUS ses business plans ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger"><i class="bi bi-trash"></i></button></form>{% endif %}
+  </div>
+</div>
+{% if can('bp.view') %}
+<form action="{{ url_for('bps.compare', client_id=c.id) }}">
+<div class="card"><div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">Business plans et versions</span><button class="btn btn-sm btn-outline-primary">Comparer la sélection</button></div>
+<div class="table-responsive"><table class="table table-sm table-hover mb-0 align-middle"><thead><tr><th></th><th>Business plan</th><th>Version</th><th>Statut</th>
+{% if rows and rows[0][1] %}{% for k in rows[0][1][:4] %}<th class="text-end small">{{ k.label }}</th>{% endfor %}{% endif %}<th>Modifié</th></tr></thead><tbody>
+{% for b, ks in rows %}<tr><td><input class="form-check-input" type="checkbox" name="bp" value="{{ b.id }}" {% if loop.index <= 3 %}checked{% endif %}></td>
+<td><a href="{{ url_for('bps.overview', bp_id=b.id) }}"><b>{{ b.name }}</b></a>{% if b.parent %}<div class="small text-muted">copie de {{ b.parent }}</div>{% endif %}</td><td>v{{ b.version }}</td>
+<td><span class="badge badge-{{ b.status }}">{{ b.status_label }}</span></td>{% for k in ks[:4] %}<td class="text-end">{{ k.text }}</td>{% endfor %}<td class="small">{{ b.updated_at|dt }}<br>{{ b.updated_by or '' }}</td></tr>{% endfor %}
+</tbody></table></div></div></form>
+{% endif %}
+{% if c.notes %}<div class="card p-3 mt-3"><b>Notes</b><div>{{ c.notes }}</div></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Utilisateurs{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h4>Utilisateurs &amp; accès</h4><a class="btn btn-primary" href="{{ url_for('admin.user_form') }}"><i class="bi bi-person-plus"></i> Nouvel utilisateur</a></div>
+<div class="card"><table class="table table-hover mb-0">
+<thead><tr><th>Identifiant</th><th>Nom</th><th>Profil</th><th>Accès par société (rôle)</th><th>Dernière connexion</th><th>Statut</th><th></th></tr></thead><tbody>
+{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ u.full_name or '' }}</td>
+<td>{% if u.is_admin %}<span class="badge text-bg-warning">Super-administrateur</span>{% else %}Utilisateur{% endif %}</td>
+<td class="small">{% if u.is_admin %}Toutes les sociétés{% else %}{% for a in u.accesses %}<span class="badge text-bg-light border">{{ a.company.code }} : {{ a.role.name if a.role else '—' }}{% if a.extra_permissions or a.denied_permissions %} *{% endif %}</span> {% else %}<span class="text-danger">aucun</span>{% endfor %}{% endif %}</td>
+<td>{{ u.last_login_at|dt }}</td><td>{% if u.active %}<span class="badge text-bg-success">Actif</span>{% else %}<span class="badge text-bg-secondary">Désactivé</span>{% endif %}</td>
+<td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.user_form', user_id=u.id) }}">Modifier</a></td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small text-muted mt-2">* droits ajustés individuellement (ajouts ou retraits par rapport au rôle).</p>
+{% endblock %}

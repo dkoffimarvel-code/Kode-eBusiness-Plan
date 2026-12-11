@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Devises{% endblock %}
+{% block content %}
+<h4>Référentiel des devises</h4>
+{% for cur in currencies %}<form method="post" id="f{{ cur.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ cur.id }}"></form>{% endfor %}
+<form method="post" id="fnew"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+<div class="card mb-3"><table class="table table-sm mb-0"><thead><tr><th>Code</th><th>Libellé</th><th>Symbole</th><th>Décimales</th><th>Active</th><th></th></tr></thead><tbody>
+{% for cur in currencies %}{% set f = 'f' ~ cur.id %}<tr>
+<td><input form="{{ f }}" class="form-control form-control-sm" name="code" value="{{ cur.code }}" style="width:70px"></td><td><input form="{{ f }}" class="form-control form-control-sm" name="name" value="{{ cur.name }}"></td>
+<td><input form="{{ f }}" class="form-control form-control-sm" name="symbol" value="{{ cur.symbol }}" style="width:80px"></td><td><input form="{{ f }}" class="form-control form-control-sm" type="number" name="decimals" value="{{ cur.decimals }}" style="width:70px"></td>
+<td><input form="{{ f }}" class="form-check-input" type="checkbox" name="active" {% if cur.active %}checked{% endif %}></td><td><button form="{{ f }}" class="btn btn-sm btn-outline-primary">Enregistrer</button></td></tr>{% endfor %}
+<tr class="table-light">
+<td><input form="fnew" class="form-control form-control-sm" name="code" placeholder="ISO" style="width:70px" required></td><td><input form="fnew" class="form-control form-control-sm" name="name" placeholder="Nouvelle devise"></td>
+<td><input form="fnew" class="form-control form-control-sm" name="symbol" style="width:80px"></td><td><input form="fnew" class="form-control form-control-sm" type="number" name="decimals" value="2" style="width:70px"></td>
+<td><input form="fnew" class="form-check-input" type="checkbox" name="active" checked></td><td><button form="fnew" class="btn btn-sm btn-primary">Ajouter</button></td></tr>
+</tbody></table></div>
+{% endblock %}

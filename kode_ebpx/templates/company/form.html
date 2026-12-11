@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Société{% endblock %}
+{% block content %}
+<h4>{{ 'Modifier la société' if c else 'Nouvelle société' }}</h4>
+<form method="post" class="card p-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% include "company/_fields.html" %}
+  {% if c %}<div class="form-check mt-3"><input class="form-check-input" type="checkbox" name="active" id="act" {% if c.active %}checked{% endif %}><label class="form-check-label" for="act">Société active</label></div>{% endif %}
+  <div class="mt-3"><button class="btn btn-primary">Enregistrer</button> <a class="btn btn-light" href="{{ url_for('company.companies') }}">Annuler</a></div>
+</form>
+<p class="text-muted small mt-2">Les taux de change, les domaines ouverts et les options d'export se règlent ensuite dans « Société &amp; devises », une fois la société sélectionnée en haut de l'écran.</p>
+{% endblock %}

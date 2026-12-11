@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Business plans{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h4>Business plans</h4>
+<div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary {% if not status %}active{% endif %}" href="{{ url_for('bps.bp_list') }}">Tous</a>{% for k,l in statuses.items() %}<a class="btn btn-outline-secondary {% if status==k %}active{% endif %}" href="{{ url_for('bps.bp_list', statut=k) }}">{{ l }}</a>{% endfor %}</div></div>
+<div class="card"><table class="table table-hover table-sm mb-0"><thead><tr><th>Client</th><th>Business plan</th><th>Version</th><th>Domaine</th><th>Modèle</th><th>Devise</th><th>Statut</th><th>Modifié le</th></tr></thead><tbody>
+{% for b in bps %}<tr><td><a href="{{ url_for('clients.client_view', client_id=b.client_id) }}">{{ b.client.name }}</a></td><td><a href="{{ url_for('bps.overview', bp_id=b.id) }}"><b>{{ b.name }}</b></a></td><td>v{{ b.version }}</td><td>{{ b.client.domain.name }}</td><td class="small">{{ b.template }}</td><td>{{ b.currency.code }}</td>
+<td><span class="badge badge-{{ b.status }}">{{ b.status_label }}</span></td><td>{{ b.updated_at|dt }}</td></tr>{% else %}<tr><td colspan="8" class="text-muted p-3">Aucun business plan.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

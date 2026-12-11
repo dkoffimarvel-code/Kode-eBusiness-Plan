@@ -1,0 +1,39 @@
+:root{--kode:#1f3864;--kode-2:#2e5597;--sand:#f2e6d0;}
+body{background:#f4f6fa;font-size:.92rem}
+.sidebar{width:240px;min-height:100vh;background:var(--kode);position:fixed;top:0;left:0;padding-top:.5rem;overflow-y:auto}
+.sidebar .brand{color:#fff;font-weight:700;font-size:1.15rem;padding:.75rem 1rem;display:block;text-decoration:none}
+.sidebar .brand small{display:block;font-weight:400;font-size:.72rem;opacity:.7}
+.sidebar .nav-link{color:rgba(255,255,255,.82);padding:.45rem 1rem;border-left:3px solid transparent}
+.sidebar .nav-link:hover,.sidebar .nav-link.active{color:#fff;background:rgba(255,255,255,.08);border-left-color:#f0b429}
+.sidebar .section{color:rgba(255,255,255,.45);font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;padding:.9rem 1rem .25rem}
+.main{margin-left:240px;min-height:100vh}
+.topbar{background:#fff;border-bottom:1px solid #e3e7ef;padding:.5rem 1.25rem}
+.content{padding:1.25rem}
+.card{border:1px solid #e3e7ef;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.kpi .value{font-size:1.35rem;font-weight:700;color:var(--kode)}
+.kpi .label{font-size:.78rem;color:#667085;text-transform:uppercase;letter-spacing:.03em}
+.kpi .conv{font-size:.8rem;color:#667085}
+.table-sm td,.table-sm th{vertical-align:middle}
+/* Grille de feuille de calcul */
+.sheet-wrap{overflow:auto;max-height:calc(100vh - 210px);background:#fff;border:1px solid #d0d5dd}
+table.sheet{border-collapse:separate;border-spacing:0;font-size:.8rem;table-layout:fixed}
+table.sheet td,table.sheet th{border-right:1px solid #eef0f4;border-bottom:1px solid #eef0f4;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:22px}
+table.sheet thead th{position:sticky;top:0;background:#f2f4f7;color:#667085;font-weight:500;text-align:center;z-index:3}
+table.sheet th.rowh{position:sticky;left:0;background:#f2f4f7;color:#98a2b3;font-weight:400;text-align:right;z-index:2;width:42px}
+table.sheet td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.sheet td.wrap{white-space:normal}
+table.sheet td.err{color:#b42318;background:#fef3f2}
+table.sheet td.inp{padding:0;background:#f5f8ff}
+table.sheet td.inp input{width:100%;border:0;background:transparent;text-align:right;padding:2px 5px;color:#0000ff;font-size:.8rem;font-variant-numeric:tabular-nums}
+table.sheet td.inp input:focus{outline:2px solid #2e5597;background:#fff}
+table.sheet td.inp.crit{background:#fffbd6}
+table.sheet td.inp.ovr input{font-weight:700;background:#e8f0ff}
+table.sheet td.inp.dirty input{background:#fff1c2}
+table.sheet td.inp.fx input{color:#3b5bdb;font-style:italic}
+tr.hidden-row{display:none}
+.sheet-tabs{overflow-x:auto;white-space:nowrap;flex-wrap:nowrap}
+.sheet-tabs .nav-link{padding:.3rem .7rem;font-size:.82rem}
+.legend span{display:inline-block;padding:0 .4rem;border:1px solid #d0d5dd;margin-right:.3rem;font-size:.75rem}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1f3864,#2e5597)}
+.badge-brouillon{background:#98a2b3}.badge-en_revue{background:#f79009}.badge-valide{background:#12b76a}.badge-archive{background:#475467}
+pre.json{font-size:.78rem}

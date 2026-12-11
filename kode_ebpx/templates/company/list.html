@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Sociétés{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h4>Sociétés</h4><a class="btn btn-primary" href="{{ url_for('company.company_form') }}"><i class="bi bi-plus-lg"></i> Nouvelle société</a></div>
+<div class="card"><table class="table table-hover mb-0">
+<thead><tr><th>Code</th><th>Raison sociale</th><th>Pays</th><th>Devise de base</th><th>Clients</th><th>Statut</th><th></th></tr></thead><tbody>
+{% for c in companies %}<tr><td>{{ c.code }}</td><td>{{ c.name }}</td><td>{{ c.country or '' }}</td><td>{{ c.base_currency.code }}</td><td>{{ c.clients|length }}</td>
+<td>{% if c.active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+<td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('company.company_form', company_id=c.id) }}">Modifier</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

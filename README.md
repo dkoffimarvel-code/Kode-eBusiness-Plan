@@ -112,6 +112,19 @@ plans ; un business plan peut ensuite avoir son propre texte, repris par ses nou
 Le PDF est produit avec Microsoft Edge ou Google Chrome (installés sur le poste ou le serveur ;
 chemin forcé possible par la variable `KODE_NAVIGATEUR`), à défaut avec LibreOffice.
 
+**Assistant IA (Claude)** — l'onglet *Assistant IA* d'un business plan répond aux questions sur
+ses chiffres (« pourquoi le TRI baisse-t-il en année 3 ? »), produit une **analyse des chiffres et
+des risques** et peut **ajouter une réponse au document** comme nouveau chapitre. Dans l'éditeur du
+document, le bouton *Rédiger avec l'IA* propose un texte pour le chapitre ouvert, à partir d'une
+consigne (« rédige ce chapitre », « plus concis »…) : la proposition reste à relire et n'est
+enregistrée qu'après validation. L'assistant cite les cellules du modèle, qui restent liées aux
+données. Il s'active avec une clé d'API Claude (`ANTHROPIC_API_KEY` dans `config.env`) ; le modèle
+se change par `KODE_IA_MODELE` et `KODE_IA=0` le désactive. **Les données du business plan consulté
+(valeurs calculées, hypothèses, texte du document) sont envoyées à Anthropic** à chaque demande :
+l'accès est réservé à la permission *Utiliser l'assistant IA* (rôles Administrateur société et
+Analyste financier par défaut). Les échanges sont conservés par business plan et tracés dans
+l'audit.
+
 **Export Excel** — classeur généré depuis la base, avec ses formules et mises en forme (Excel
 recalcule à l'ouverture), ou version « valeurs figées » ; page de garde avec l'identité du client
 et les indicateurs clés, convertis dans la devise choisie.

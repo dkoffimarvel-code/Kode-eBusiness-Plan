@@ -14,7 +14,7 @@ DEFAULT_ROLES = {
     "Administrateur société": ("Tous les droits sur la société", PERMISSION_CODES),
     "Analyste financier": (
         "Clients et business plans : création, saisie, export",
-        ["clients.view", "clients.edit", "bp.view", "bp.edit", "bp.export"],
+        ["clients.view", "clients.edit", "bp.view", "bp.edit", "bp.export", "ai.use"],
     ),
     "Validateur": (
         "Consultation, validation et export des business plans",
@@ -144,6 +144,15 @@ def upgrade_schema():
             db.session.commit()
 
 
+def _grant_new_permission(code: str, role_names):
+    """Base existante : ajoute une permission apparue dans une nouvelle version aux rôles par défaut."""
+    for r in Role.query.filter(Role.name.in_(role_names)).all():
+        perms = r.permissions
+        if code not in perms:
+            r.permissions = perms | {code}
+    db.session.flush()
+
+
 def convert_templates():
     """Convertit en onglets/cellules stockés en base les modèles importés sous forme de fichier."""
     from .models import BPTemplate
@@ -155,9 +164,14 @@ def convert_templates():
 
 
 def init_database():
+    from sqlalchemy import inspect
+
+    tables = set(inspect(db.engine).get_table_names())
     db.create_all()
     upgrade_schema()
     seed_reference_data()
+    if tables and "ai_message" not in tables:
+        _grant_new_permission("ai.use", ("Administrateur société", "Analyste financier"))
     seed_admin()
     seed_company()
     loaded = seed_domains()

@@ -81,3 +81,26 @@ textarea.doc-editor { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas
 .doc-help-body { max-height: calc(100vh - 230px); overflow: auto; }
 .doc-help h6 { font-size: .8rem; margin: .8rem 0 .3rem; color: #22325c; }
 .doc-help pre { background: #f6f7fa; padding: .45rem .6rem; border-radius: .25rem; font-size: .74rem; margin-bottom: .4rem; white-space: pre-wrap; }
+
+/* Assistant IA */
+.ai-thread { max-height: calc(100vh - 360px); min-height: 280px; overflow: auto; background: #f8f9fb; }
+.ai-q { background: #22325c; color: #fff; border-radius: .6rem .6rem .1rem .6rem; padding: .55rem .8rem; margin: 0 0 .8rem 15%; white-space: pre-wrap; }
+.ai-q .text-muted { color: #c9d0e0 !important; }
+.ai-a { background: #fff; border: 1px solid #e3e6ec; border-radius: .6rem .6rem .6rem .1rem; padding: .7rem .9rem; margin: 0 8% 1rem 0; }
+.ai-answer { font-size: .9rem; }
+.ai-answer h2 { font-size: 1.02rem; color: #22325c; margin: .8rem 0 .4rem; }
+.ai-answer h3 { font-size: .92rem; color: #22325c; margin: .7rem 0 .3rem; }
+.ai-answer h1 { font-size: 1.1rem; color: #22325c; }
+.ai-answer p:last-child, .ai-answer ul:last-child { margin-bottom: 0; }
+.ai-answer table.t { width: 100%; font-size: .8rem; margin: .4rem 0; border-collapse: collapse; }
+.ai-answer table.t th { background: #22325c; color: #fff; padding: .25rem .45rem; }
+.ai-answer table.t td { border-bottom: 1px solid #e3e6ec; padding: .25rem .45rem; }
+.ai-answer table.t .n { text-align: right; white-space: nowrap; }
+.ai-answer table.t tr.total td { background: #f2e6d0; font-weight: bold; }
+.ai-answer .box { background: #f6f7fa; border-left: 3px solid #22325c; padding: .5rem .8rem; margin: .5rem 0; }
+.ai-answer .box .bt { font-weight: bold; color: #22325c; }
+.ai-answer .tnote, .ai-answer figcaption { font-size: .75rem; color: #666; }
+.ai-answer .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.ai-answer .kpi { background: #f2e6d0; border-radius: .3rem; padding: .4rem .6rem; }
+.ai-answer .kpi .kv { font-weight: bold; color: #22325c; }
+.ai-answer figure svg { width: 100%; height: auto; }

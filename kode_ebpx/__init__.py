@@ -68,7 +68,9 @@ def create_app(config_object=Config):
         def can(perm):
             return perm in getattr(g, "perms", set())
 
-        return {"can": can, "app_version": __version__}
+        from . import ai
+
+        return {"can": can, "app_version": __version__, "ai_enabled": ai.is_enabled}
 
     from .engine.workbook import format_value
 

@@ -5,9 +5,9 @@ from flask_login import current_user, login_required
 
 
 def register_blueprints(app):
-    from . import admin, auth, bps, clients, company, domains, main
+    from . import admin, assistant, auth, bps, clients, company, domains, main
 
-    for mod in (auth, main, company, admin, domains, clients, bps):
+    for mod in (auth, main, company, admin, domains, clients, bps, assistant):
         app.register_blueprint(mod.bp)
 
 

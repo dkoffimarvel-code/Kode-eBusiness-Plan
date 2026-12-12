@@ -16,6 +16,7 @@
     </form>{% endif %}
   </div>
   <div class="col-lg-6">
+    {% if proposal %}<div class="alert alert-info small py-2"><i class="bi bi-stars"></i> Texte proposé par l'assistant IA, <strong>pas encore enregistré</strong>. Vérifiez les chiffres avant d'enregistrer.</div>{% endif %}
     {% if problems %}<div class="alert alert-warning small py-2"><strong>À vérifier :</strong><ul class="mb-0">{% for p in problems[:8] %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
     <form method="post" class="card">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="partie" value="{{ part }}">
@@ -33,6 +34,17 @@
           <button class="btn btn-outline-primary" name="action" value="ajouter" title="Enregistrer puis ajouter un chapitre après celui-ci"><i class="bi bi-plus-lg"></i> Chapitre</button>
         </div>{% endif %}
       </div>
+      {% if can('ai.use') and not b.is_locked %}
+      <div class="card-footer bg-light ai-rewrite">
+        {% if ai_enabled() %}
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-stars"></i></span>
+          <input class="form-control" name="consigne" value="{{ instruction }}" placeholder="Consigne : « rédige ce chapitre », « plus concis »…">
+          <button class="btn btn-outline-primary" formaction="{{ url_for('assistant.rewrite', bp_id=b.id) }}" name="action" value="ia" onclick="this.innerHTML='<span class=\'spinner-border spinner-border-sm\'></span> Rédaction…'"><i class="bi bi-magic"></i> Rédiger avec l'IA</button>
+        </div>
+        <div class="form-text">L'IA propose un texte à partir des chiffres du business plan ; rien n'est enregistré sans votre validation.</div>
+        {% else %}<span class="small text-muted"><i class="bi bi-stars"></i> Rédaction assistée par IA : renseignez ANTHROPIC_API_KEY dans config.env pour l'activer.</span>{% endif %}
+      </div>{% endif %}
     </form>
     <p class="small text-muted mt-1">Pour supprimer un chapitre, ouvrez « Tout le document » et effacez-le. Le texte est enregistré pour ce business plan seulement ; les nouvelles versions le reprennent.</p>
   </div>

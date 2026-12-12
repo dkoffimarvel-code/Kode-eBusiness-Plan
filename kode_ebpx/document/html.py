@@ -100,8 +100,20 @@ class HtmlRenderer:
     def inline(self, text):
         return _runs_html(self.r.runs(text))
 
+    def fragment(self) -> str:
+        """Blocs du document sans page de garde ni styles (réponses de l'assistant IA)."""
+        return self._blocks([])
+
     def render(self, screen=False) -> str:
-        parts = [self.cover()]
+        body = self._blocks([self.cover()])
+        title = escape(self.r.text(self.doc.meta.get("titre", "Business plan")))
+        cls = "screen" if screen else "print"
+        bg = "background:#eef0f3;" if screen else ""
+        return (f"<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>{title}</title>"
+                f"<style>{CSS}</style></head><body class=\"{cls}\" style=\"{bg}\"><div class=\"doc\">{body}</div>"
+                f"</body></html>")
+
+    def _blocks(self, parts: list) -> str:
         group: list = []
         for blk in self.doc.blocks + [None]:
             if blk is not None and blk.kind == "box" and blk.opts.get("style") in BOX_TITLES:
@@ -112,13 +124,7 @@ class HtmlRenderer:
                 group = []
             if blk is not None:
                 parts.append(self.block(blk))
-        body = "\n".join(p for p in parts if p)
-        title = escape(self.r.text(self.doc.meta.get("titre", "Business plan")))
-        cls = "screen" if screen else "print"
-        bg = "background:#eef0f3;" if screen else ""
-        return (f"<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>{title}</title>"
-                f"<style>{CSS}</style></head><body class=\"{cls}\" style=\"{bg}\"><div class=\"doc\">{body}</div>"
-                f"</body></html>")
+        return "\n".join(p for p in parts if p)
 
     def cover(self) -> str:
         m = self.doc.meta

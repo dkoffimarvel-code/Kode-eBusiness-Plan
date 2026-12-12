@@ -60,7 +60,7 @@ def bp_model(bp: BusinessPlan) -> TemplateModel:
     if not ops:
         return base
     tpl = bp.template
-    return load_model((tpl.cache_key, "bp", bp.structure_json),
+    return load_model((tpl.cache_key, "bp", bp.structure_json, tpl.config_json),
                       lambda: _build_structured(base, ops, tpl.config))
 
 
@@ -87,6 +87,9 @@ def _shift_config(config: dict, refmap) -> dict:
         for se in ch.get("series", []):
             if se.get("range"):
                 se["range"] = refmap(se["range"])
+    for link in cfg.get("market_links", []) or []:
+        if link.get("ref"):
+            link["ref"] = refmap(link["ref"])
     if cfg.get("text_cells"):
         cfg["text_cells"] = {refmap(k): v for k, v in cfg["text_cells"].items()}
     return cfg
@@ -299,6 +302,7 @@ def save_inputs(bp: BusinessPlan, sheet: str, submitted: dict, user=None) -> int
     if bp.is_locked:
         raise BusinessError("Ce business plan est validé ou archivé : créez une nouvelle version pour le modifier.")
     model = bp_model(bp)
+    linked = market_links(bp)
     existing = {(v.sheet, v.cell): v for v in bp.values}
     changed = 0
     for addr, raw in submitted.items():
@@ -311,6 +315,8 @@ def save_inputs(bp: BusinessPlan, sheet: str, submitted: dict, user=None) -> int
         is_default = (cell.formula is not None and val is None) or (
             cell.formula is None and _same(val, default)
         )
+        if key in linked:  # cellule liée à la BCE : vide (ou taux du jour) => retour au lien
+            is_default = val is None or _same(val, linked[key]["value"])
         cur = existing.get(key)
         if is_default:
             if cur is not None:
@@ -362,10 +368,47 @@ def placeholder_context(bp: BusinessPlan) -> dict:
     }
 
 
+def market_links(bp: BusinessPlan) -> dict:
+    """Cellules liées à un taux de marché (BCE) : {(feuille, adresse): {valeur, date, ...}}.
+
+    Paramètre du modèle : ``"market_links": [{"ref": "Hypothèses!C10", "source": "BCE",
+    "pair": "EUR/USD", "inverse": true, "label": "..."}]`` (``inverse`` : euros pour 1 dollar).
+    """
+    from . import ecb
+
+    out = {}
+    for link in bp_config(bp).get("market_links", []) or []:
+        if (link.get("source") or "BCE").upper() != "BCE" or not link.get("ref"):
+            continue
+        value, q = ecb.pair_value(link.get("pair", ""), bool(link.get("inverse")))
+        if value is None:
+            continue
+        sheet, addr = split_ref(link["ref"], "")
+        out[(sheet, addr)] = {"value": value, "rate": q.rate, "date": q.rate_date, "pair": link.get("pair"),
+                              "inverse": bool(link.get("inverse")), "label": link.get("label") or link.get("pair")}
+    return out
+
+
 def compute(bp: BusinessPlan):
+    """Calcule le business plan. Les cellules liées à la BCE prennent le dernier taux publié,
+    sauf si l'utilisateur y a saisi une valeur (la saisie l'emporte)."""
     model = bp_model(bp)
-    overrides = bp.overrides()
+    overrides = {k: v["value"] for k, v in market_links(bp).items()}
+    overrides.update(bp.overrides())
     return model, model.evaluate(overrides), overrides
+
+
+def freeze_market_links(bp: BusinessPlan) -> int:
+    """Fige en saisie la valeur des cellules liées (à la validation d'un business plan)."""
+    manual = bp.overrides()
+    n = 0
+    for (sheet, addr), info in market_links(bp).items():
+        if (sheet, addr) not in manual:
+            v = BPValue(bp=bp, sheet=sheet, cell=addr)
+            v.set(info["value"])
+            db.session.add(v)
+            n += 1
+    return n
 
 
 def range_values(values: dict, ref: str):
@@ -444,6 +487,7 @@ def sheet_grid(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
         return None
     ctx = placeholder_context(bp)
     text_cells = bp_config(bp).get("text_cells", {})
+    manual = bp.overrides()
     covered = {}
     for (r1, c1, r2, c2) in info.merged:
         for r in range(r1, r2 + 1):
@@ -485,7 +529,7 @@ def sheet_grid(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
                 "span": spans.get((r, ci)),
                 "meta": meta,
                 "input": bool(meta and meta.is_input),
-                "overridden": (sheet_name, addr) in overrides,
+                "overridden": (sheet_name, addr) in manual,
                 "error": isinstance(v, XLError),
                 "numeric": isinstance(v, (int, float)) and not isinstance(v, bool),
             }
@@ -667,6 +711,8 @@ def sheet_view(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
     text_cells = bp_config(bp).get("text_cells", {})
     notes = _notes_cols(model, sheet_name)
     added = added_row_info(bp, model, sheet_name)
+    linked = {addr: info for (s, addr), info in market_links(bp).items() if s == sheet_name}
+    manual = bp.overrides()
     by_row: dict = {}
     for (s, addr), c in model.cells.items():
         if s == sheet_name:
@@ -762,11 +808,14 @@ def sheet_view(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
                     "addr": c.addr, "span": span, "text": format_value(v, c.number_format),
                     "numeric": isinstance(v, (int, float)) and not isinstance(v, bool),
                     "error": isinstance(v, XLError), "input": c.is_input, "critical": c.critical,
-                    "overridden": (sheet_name, c.addr) in overrides, "formula": c.formula,
+                    "overridden": (sheet_name, c.addr) in manual, "formula": c.formula,
                     "bold": c.bold, "wrap": isinstance(v, str) and len(v) > 40,
+                    "linked": linked.get(c.addr),
                 }
                 if c.is_input:
                     raw = overrides.get((sheet_name, c.addr), v)
+                    if cell["linked"] and not cell["overridden"] and isinstance(raw, float):
+                        raw = round(raw, 6)
                     cell["raw"] = "" if raw is None or isinstance(raw, XLError) else _raw_text(raw, c.number_format)
                 out_cells.append(cell)
             has_input = any(x.get("input") for x in out_cells)

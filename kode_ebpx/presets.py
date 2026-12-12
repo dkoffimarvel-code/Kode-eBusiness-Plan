@@ -14,6 +14,10 @@ import io
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
+# Parité EUR/USD de l'onglet Hypothèses (euros pour 1 dollar) liée au taux de référence BCE
+MARKET_LINK_EURUSD = {"ref": "Hypothèses!C10", "source": "BCE", "pair": "EUR/USD", "inverse": True,
+                      "label": "Parité EUR/USD – taux de référence BCE"}
+
 CAOUTCHOUC = {
     "code": "CAOUTCHOUC",
     "name": "Traitement du caoutchouc naturel",
@@ -28,6 +32,7 @@ CAOUTCHOUC = {
     "amount_unit": 1000,
     "config": {
         "unit_label": "KFCFA",
+        "market_links": [MARKET_LINK_EURUSD],
         "kpis": [
             {"label": "Valeur actuelle nette (VAN)", "ref": "Trésorerie!C60", "kind": "money"},
             {"label": "TRI projet", "ref": "Trésorerie!C61", "kind": "pct"},

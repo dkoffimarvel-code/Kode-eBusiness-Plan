@@ -52,6 +52,20 @@ class ExchangeRate(db.Model):
     to_currency = db.relationship("Currency", foreign_keys=[to_currency_id])
 
 
+class MarketRate(db.Model):
+    """Taux de référence publié par une source externe (BCE : 1 EUR = ``rate`` ``quote``)."""
+
+    __tablename__ = "market_rate"
+    __table_args__ = (db.UniqueConstraint("source", "quote", "rate_date"),)
+    id = db.Column(db.Integer, primary_key=True)
+    source = db.Column(db.String(10), nullable=False, default="BCE")
+    base = db.Column(db.String(3), nullable=False, default="EUR")
+    quote = db.Column(db.String(3), nullable=False)
+    rate = db.Column(db.Float, nullable=False)
+    rate_date = db.Column(db.Date, nullable=False)
+    fetched_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
 # ---------------------------------------------------------------------------
 # Sociétés et paramétrage
 # ---------------------------------------------------------------------------

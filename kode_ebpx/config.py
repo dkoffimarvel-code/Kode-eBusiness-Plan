@@ -59,6 +59,8 @@ class Config:
     ADMIN_USERNAME = os.environ.get("KODE_ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD = os.environ.get("KODE_ADMIN_PASSWORD", "admin1234")
     WTF_CSRF_TIME_LIMIT = None
+    # Taux de référence BCE : intervalle d'interrogation en minutes (0 = désactivé)
+    ECB_SYNC_MINUTES = float(os.environ.get("KODE_BCE_MINUTES", "30"))
 
 
 class TestConfig(Config):
@@ -68,3 +70,4 @@ class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = os.environ.get("TEST_DATABASE_URL", "sqlite://")
     WTF_CSRF_ENABLED = False
     SECRET_KEY = "test"
+    ECB_SYNC_MINUTES = 0

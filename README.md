@@ -6,19 +6,16 @@ domaine livré est le **traitement du caoutchouc naturel** (usinage du fond de t
 
 ## Démarrage rapide
 
-```bash
-# Windows : double-cliquer sur lancer.bat
-# Linux / macOS :
-./lancer.sh
-```
+L'ERP fonctionne sur **PostgreSQL**. Guide pas à pas pour Windows :
+[docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md).
 
-ou manuellement :
+1. Créer l'utilisateur et la base PostgreSQL : `psql -U postgres -f docs/creer_base.sql`
+2. Copier `config.env.exemple` en `config.env` et renseigner la connexion :
+   `DATABASE_URL=postgresql+psycopg://kode:kode@localhost:5432/kode_ebpx`
+3. Lancer : double-clic sur `lancer.bat` (Windows) ou `./lancer.sh` (Linux / macOS),
+   puis ouvrir http://127.0.0.1:5000
 
-```bash
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt     # Windows (.venv/bin/pip sous Linux)
-python run.py                                     # http://127.0.0.1:5000
-```
+Les tables et les données de référence sont créées automatiquement au premier lancement.
 
 Compte administrateur créé au premier démarrage : **admin / admin1234**.
 L'identifiant et le mot de passe se modifient dans l'ERP (menu utilisateur › *Mon profil*,
@@ -31,13 +28,18 @@ Le classeur n'est pas versionné dans ce dépôt (données du client).
 
 ## Base de données
 
-| Usage            | Configuration                                                                 |
-|------------------|-------------------------------------------------------------------------------|
-| Local (défaut)   | SQLite, fichier `instance/kode_ebpx.db` créé automatiquement                  |
-| Production       | PostgreSQL : `DATABASE_URL=postgresql+psycopg://user:mdp@hote:5432/kode_ebpx` puis `pip install "psycopg[binary]"` |
+PostgreSQL 13 ou plus récent, pilote `psycopg` 3. Paramètres lus dans les variables
+d'environnement, puis dans `config.env` (non versionné) :
 
-Autres variables : `SECRET_KEY` (obligatoire en production), `KODE_MODELES_DIR`,
-`KODE_ADMIN_USERNAME`, `KODE_ADMIN_PASSWORD` (compte initial uniquement).
+| Paramètre | Rôle |
+|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://utilisateur:motdepasse@serveur:5432/base` |
+| `PG_HOST`, `PG_PORT`, `PG_DB`, `PG_USER`, `PG_PASSWORD` | alternative à `DATABASE_URL` (défauts : localhost, 5432, kode_ebpx, kode, kode) |
+| `SECRET_KEY` | clé des sessions, obligatoire en production |
+| `KODE_MODELES_DIR` | dossier des modèles prédéfinis (défaut `modeles/`) |
+| `KODE_ADMIN_USERNAME`, `KODE_ADMIN_PASSWORD` | compte administrateur initial |
+
+Pour un simple essai sans PostgreSQL : `DATABASE_URL=sqlite:///kode_ebpx.db`.
 
 ## Fonctionnalités
 
@@ -95,7 +97,8 @@ tests/                 tests automatiques (pytest)
 
 ```bash
 pip install -r requirements-dev.txt
-pytest
+pytest                                                      # SQLite en mémoire
+TEST_DATABASE_URL=postgresql+psycopg://kode:kode@localhost:5432/kode_test pytest   # sur PostgreSQL
 ```
 
 Le test de conformité du modèle caoutchouc s'exécute quand `modeles/caoutchouc_naturel.xlsx`

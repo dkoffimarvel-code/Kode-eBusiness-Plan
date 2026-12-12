@@ -100,8 +100,20 @@ def create_app(config_object=Config):
 
     with app.app_context():
         if not app.config.get("TESTING"):
+            from sqlalchemy.exc import OperationalError
+
             from .seed import init_database
 
-            init_database()
+            try:
+                init_database()
+            except OperationalError as e:
+                url = db.engine.url.render_as_string(hide_password=True)
+                raise SystemExit(
+                    "\nImpossible de se connecter à la base de données :\n"
+                    f"    {url}\n"
+                    "Vérifiez que le service PostgreSQL est démarré, que la base et l'utilisateur existent\n"
+                    "(voir docs/INSTALLATION_WINDOWS.md) et les paramètres du fichier config.env.\n"
+                    f"Détail : {str(e.orig).strip()}\n"
+                ) from None
     _ = Company
     return app

@@ -322,8 +322,7 @@ def document_edit(bp_id):
     if b.is_locked:
         flash("Business plan verrouillé : le document ne peut plus être modifié.", "danger")
         return redirect(url_for("bps.document", bp_id=b.id))
-    text = document_text(b)
-    pre, sections = split_sections(text)
+    pre, sections = split_sections(document_text(b))
     part = request.values.get("partie", "tout")
     if request.method == "POST":
         if request.form.get("action") == "reinitialiser":
@@ -361,16 +360,26 @@ def document_edit(bp_id):
         else:
             flash("Document enregistré.", "success")
         return redirect(url_for("bps.document_edit", bp_id=b.id, partie=part))
+    return render_document_edit(b, part)
+
+
+def render_document_edit(b: BusinessPlan, part: str, content: str | None = None, title: str | None = None,
+                         proposal: bool = False, instruction: str = ""):
+    """Éditeur du document ; ``content`` remplace le texte enregistré (proposition de l'assistant IA)."""
+    text = document_text(b)
+    pre, sections = split_sections(text)
     if part == "tout":
-        content, title = text, None
+        saved, saved_title = text, None
     elif part == "entete":
-        content, title = pre, None
+        saved, saved_title = pre, None
     else:
         try:
-            title, content = sections[int(part)]
+            saved_title, saved = sections[int(part)]
         except (ValueError, IndexError):
             abort(404)
     model, _, _ = compute(b)
     return render_template("bps/document_edit.html", b=b, model=model, sections=sections, part=part,
-                           content=content, title=title, currencies=_currencies(), own=bool(b.document_md),
-                           problems=document_check(b, text))
+                           content=saved if content is None else content,
+                           title=saved_title if title is None else title, currencies=_currencies(),
+                           own=bool(b.document_md), proposal=proposal, instruction=instruction,
+                           problems=document_check(b, text if content is None else content))

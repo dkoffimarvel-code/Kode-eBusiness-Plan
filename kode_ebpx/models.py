@@ -145,6 +145,7 @@ PERMISSIONS = [
     ("bp.validate", "Business plans", "Valider / archiver un business plan"),
     ("bp.delete", "Business plans", "Supprimer un business plan"),
     ("bp.export", "Business plans", "Exporter en Excel"),
+    ("ai.use", "Business plans", "Utiliser l'assistant IA (les données du business plan sont envoyées à Anthropic)"),
     ("domains.manage", "Paramétrage", "Gérer les domaines d'activité et leurs modèles"),
     ("company.settings", "Paramétrage", "Paramétrer la société (devises, taux, options)"),
     ("users.manage", "Administration", "Gérer les utilisateurs et leurs accès dans la société"),
@@ -456,6 +457,8 @@ class BusinessPlan(TimestampMixin, db.Model):
     created_by = db.relationship("User", foreign_keys=[created_by_id])
     updated_by = db.relationship("User", foreign_keys=[updated_by_id])
     values = db.relationship("BPValue", back_populates="bp", cascade="all, delete-orphan")
+    ai_messages = db.relationship("AIMessage", back_populates="bp", cascade="all, delete-orphan",
+                                  order_by="AIMessage.id", passive_deletes=True)
 
     @property
     def company(self):
@@ -509,6 +512,22 @@ class BPValue(db.Model):
             self.num_value, self.text_value = float(v), None
         else:
             self.num_value, self.text_value = None, (None if v is None else str(v))
+
+
+class AIMessage(db.Model):
+    """Échange avec l'assistant IA au sujet d'un business plan."""
+
+    __tablename__ = "ai_message"
+    id = db.Column(db.Integer, primary_key=True)
+    bp_id = db.Column(db.Integer, db.ForeignKey("business_plan.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
+    role = db.Column(db.String(10), nullable=False)  # user | assistant
+    kind = db.Column(db.String(20), nullable=False, default="question")  # question | analyse
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    bp = db.relationship("BusinessPlan", back_populates="ai_messages")
+    user = db.relationship("User")
 
 
 # ---------------------------------------------------------------------------

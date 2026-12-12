@@ -1,0 +1,73 @@
+{% extends "base.html" %}{% block title %}Assistant IA – {{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab='assistant' %}{% include "bps/_header.html" %}
+{% if not enabled %}
+<div class="alert alert-warning"><strong>Assistant IA non configuré.</strong> Renseignez la clé d'API Claude
+(<code>ANTHROPIC_API_KEY</code>, à créer sur console.anthropic.com) dans <code>config.env</code>, puis redémarrez l'application.</div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header bg-white d-flex align-items-center gap-2">
+        <span class="fw-semibold"><i class="bi bi-stars"></i> Assistant IA</span>
+        <span class="small text-muted me-auto">questions sur ce business plan, analyse des chiffres et des risques</span>
+        {% if messages and editable %}
+        <form method="post" onsubmit="return confirm('Effacer tout l\'historique de l\'assistant pour ce business plan ?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-link text-danger" name="action" value="effacer">Effacer l'historique</button>
+        </form>{% endif %}
+      </div>
+      <div class="card-body ai-thread">
+        {% for m in messages %}
+        {% if m.role == 'user' %}
+        <div class="ai-q"><div class="small text-muted mb-1">{{ m.user.full_name or m.user.username if m.user else '—' }} · {{ m.created_at.strftime('%d/%m/%Y %H:%M') }}</div>{{ m.content }}</div>
+        {% else %}
+        <div class="ai-a">
+          <div class="ai-answer">{% if answers.get(m.id) %}{{ answers[m.id] }}{% else %}<div style="white-space:pre-wrap">{{ m.content }}</div>{% endif %}</div>
+          {% if editable %}
+          <form method="post" action="{{ url_for('assistant.to_document', bp_id=b.id, msg_id=m.id) }}" class="d-flex gap-2 mt-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input class="form-control form-control-sm" name="titre" style="max-width:320px" value="{{ 'Analyse de l\'assistant IA' if m.kind == 'analyse' else '' }}" placeholder="Titre du chapitre">
+            <button class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-file-earmark-plus"></i> Ajouter au document</button>
+          </form>{% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="text-muted">Posez une question sur ce business plan, par exemple : « Quels sont les trois risques principaux ? »,
+          « Pourquoi la couverture de la dette est-elle faible en année 2 ? », « Que se passe-t-il si le cours baisse de 10 % ? ».
+          Ou lancez une analyse complète.</div>
+        {% endfor %}
+        <div id="fin"></div>
+      </div>
+      <div class="card-footer bg-white">
+        <form method="post" class="ai-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea class="form-control mb-2" name="question" rows="3" placeholder="Votre question…" {% if not enabled %}disabled{% endif %}>{{ question }}</textarea>
+          <div class="d-flex gap-2 align-items-center">
+            <button class="btn btn-primary" name="action" value="question" {% if not enabled %}disabled{% endif %}><i class="bi bi-send"></i> Envoyer</button>
+            <button class="btn btn-outline-primary" name="action" value="analyse" formnovalidate {% if not enabled %}disabled{% endif %}><i class="bi bi-clipboard-data"></i> Analyser les chiffres et les risques</button>
+            <span class="ai-wait small text-muted d-none"><span class="spinner-border spinner-border-sm"></span> L'assistant réfléchit… (jusqu'à une minute ou deux)</span>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card small"><div class="card-body">
+      <div class="fw-semibold mb-1">Comment ça marche</div>
+      <p>L'assistant lit les données de <strong>ce business plan</strong> : toutes les valeurs calculées des onglets, vos saisies et le plan du document. Ses chiffres proviennent du modèle ; vérifiez toujours ses conclusions.</p>
+      <p>Une réponse peut être <strong>ajoutée au document</strong> comme chapitre : ses chiffres clés y restent liés au modèle.</p>
+      <p>Dans l'éditeur du document, le bouton <strong>Rédiger avec l'IA</strong> propose une nouvelle version d'un chapitre selon votre consigne ; rien n'est enregistré sans votre validation.</p>
+      <p class="mb-0 text-muted">Modèle : {{ model_name }} (Anthropic). Les données du business plan sont envoyées à l'API d'Anthropic à chaque demande.</p>
+    </div></div>
+  </div>
+</div>
+<script>
+document.querySelectorAll('.ai-form').forEach(function (f) {
+  f.addEventListener('submit', function () {
+    f.querySelector('.ai-wait').classList.remove('d-none');
+    setTimeout(function () { f.querySelectorAll('button').forEach(function (b) { b.disabled = true; }); }, 0);
+  });
+});
+</script>
+{% endblock %}

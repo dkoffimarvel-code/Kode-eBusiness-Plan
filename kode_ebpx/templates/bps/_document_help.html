@@ -1,0 +1,55 @@
+<div class="small doc-help">
+<p class="mb-2">Le document est un texte simple. Les chiffres, tableaux et graphiques sont <strong>liés aux cellules du business plan</strong> : ils se mettent à jour à chaque modification des données.</p>
+<h6>Titres et texte</h6>
+<pre># 1. Chapitre
+## 1.1 Section
+### Intertitre
+Paragraphe avec du **gras** et de l'*italique*.
+- élément de liste
+1. élément numéroté</pre>
+<h6>Valeur d'une cellule</h6>
+<pre>{{ '{{' }}=Résultat!E13 ÷1000}} M FCFA
+{{ '{{' }}=Trésorerie!C61 0,0%}}   → 38,3 %
+{{ '{{' }}=Hypothèses!C10 inv 0,0000}} (inverse)
+{{ '{{' }}client.nom}} {{ '{{' }}bp.nom}} {{ '{{' }}date}}</pre>
+<p class="mb-2">Formats : <code>0</code>, <code>0,0</code>, <code>0,00</code>, <code>%</code>, <code>0,0%</code> ; échelle : <code>÷1000</code>.</p>
+<h6>Tableau</h6>
+<pre>[[tableau
+colonnes: M FCFA | An 1 | An 2 | An 3
+échelle: 1000
+ligne: Chiffre d'affaires | Résultat!C13:E13
+ligne: Marge | Résultat!C22:E22 | format=0,0%
+total: Résultat net | Résultat!C29:E29
+note: Source : modèle financier.
+]]</pre>
+<p class="mb-2">Lignes : <code>ligne</code>, <code>total</code>, <code>gras</code>, <code>sous</code>, <code>section</code>. Une cellule peut calculer : <code>A!B7 + A!B8</code>, <code>A!B7 / A!B21 0,0%</code>. Tableau de texte : <code>style: texte</code>, largeurs : <code>largeurs: 1 | 2</code>.</p>
+<h6>Graphique</h6>
+<pre>[[graphique
+type: barres          (courbe, barres-h)
+catégories: An 1 | An 2 | An 3
+série: EBITDA | Résultat!C21:E21
+échelle: 1000
+étiquettes: toutes
+légende: Figure 1 — EBITDA.
+]]</pre>
+<h6>Indicateurs, encadrés, SWOT</h6>
+<pre>[[indicateurs
+VAN à 12 % | {{ '{{' }}=Trésorerie!C60 ÷1000}} M FCFA | commentaire
+]]
+::: encadré Titre de l'encadré
+Texte…
+:::
+::: forces Interne · favorable
+- …
+:::</pre>
+<p class="mb-2">Cadrans : <code>forces</code>, <code>faiblesses</code>, <code>opportunités</code>, <code>menaces</code>.</p>
+<h6>Scénarios recalculés</h6>
+<pre>[[scénario pessimiste
+Hypothèses!C17:H17 = 1900
+Hypothèses!C67:H67 = 0,70 | 0,75 | 0,80
+]]
+VAN : {{ '{{' }}=Trésorerie!C60@pessimiste ÷1000}}</pre>
+<h6>Mise en page</h6>
+<pre>[[sommaire]]   [[saut de page]]</pre>
+<p class="mb-0">En-tête du document (entre deux lignes <code>---</code>) : <code>titre</code>, <code>sous-titre</code>, <code>surtitre</code>, <code>lieu</code>, <code>mention</code>, <code>pied</code> (pied de page), <code>filigrane</code> (<code>auto</code> : « DRAFT » tant que le business plan n'est pas validé, <code>aucun</code> ou un texte).</p>
+</div>

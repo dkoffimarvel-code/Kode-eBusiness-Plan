@@ -1,13 +1,16 @@
 import io
 import re
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, send_file, url_for
 from flask_login import current_user
 
 from ..extensions import db
 from ..models import BP_STATUSES, BusinessPlan, Client, Currency
+from ..document import join_sections, split_sections
+from ..document.pdf import PdfError
 from ..services import (ROW_KINDS, BusinessError, add_row, audit, chart_data, compute, create_business_plan,
-                        delete_row, edit_row, export_bp, freeze_market_links, kpis, save_inputs, sheet_grid, sheet_view)
+                        delete_row, document_check, document_text, edit_row, export_bp, freeze_market_links, kpis,
+                        render_document, save_inputs, sheet_grid, sheet_view)
 from . import check_company, permission_required
 
 bp = Blueprint("bps", __name__)
@@ -266,3 +269,108 @@ def compare(client_id):
             if k["label"] not in labels:
                 labels.append(k["label"])
     return render_template("bps/compare.html", c=c, cols=cols, labels=labels, ids=ids)
+
+
+# ---------------------------------------------------------------------------
+# Document rédigé : aperçu, rédaction par chapitre, exports PDF et Word
+# ---------------------------------------------------------------------------
+def _doc_filename(b: BusinessPlan, ext: str) -> str:
+    safe = re.sub(r"[^\w\-]+", "_", f"Plan_affaires_{b.client.name}_{b.name}_v{b.version}", flags=re.UNICODE)
+    return f"{safe.strip('_')}.{ext}"
+
+
+@bp.route("/bp/<int:bp_id>/document")
+@permission_required("bp.view")
+def document(bp_id):
+    b = _get(bp_id)
+    model, _, _ = compute(b)
+    pre, sections = split_sections(document_text(b))
+    return render_template("bps/document.html", b=b, model=model, sections=sections, currencies=_currencies(),
+                           own=bool(b.document_md), editable="bp.edit" in g.perms and not b.is_locked)
+
+
+@bp.route("/bp/<int:bp_id>/document/apercu")
+@permission_required("bp.view")
+def document_preview(bp_id):
+    b = _get(bp_id)
+    return Response(render_document(b, "html", screen=True), mimetype="text/html")
+
+
+@bp.route("/bp/<int:bp_id>/document/<any(pdf, word):fmt>")
+@permission_required("bp.export")
+def document_export(bp_id, fmt):
+    b = _get(bp_id)
+    try:
+        data = render_document(b, "pdf" if fmt == "pdf" else "docx")
+    except PdfError as e:
+        flash(str(e), "danger")
+        return redirect(url_for("bps.document", bp_id=b.id))
+    audit("bp.document_export", b, {"format": fmt})
+    db.session.commit()
+    if fmt == "pdf":
+        return send_file(io.BytesIO(data), as_attachment=True, download_name=_doc_filename(b, "pdf"),
+                         mimetype="application/pdf")
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=_doc_filename(b, "docx"),
+                     mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+@bp.route("/bp/<int:bp_id>/document/rediger", methods=["GET", "POST"])
+@permission_required("bp.edit")
+def document_edit(bp_id):
+    """Rédaction du document, chapitre par chapitre (ou en entier)."""
+    b = _get(bp_id)
+    if b.is_locked:
+        flash("Business plan verrouillé : le document ne peut plus être modifié.", "danger")
+        return redirect(url_for("bps.document", bp_id=b.id))
+    text = document_text(b)
+    pre, sections = split_sections(text)
+    part = request.values.get("partie", "tout")
+    if request.method == "POST":
+        if request.form.get("action") == "reinitialiser":
+            b.document_md = None
+            audit("bp.document_reset", b)
+            db.session.commit()
+            flash("Document ramené au modèle du domaine.", "success")
+            return redirect(url_for("bps.document", bp_id=b.id))
+        body = (request.form.get("contenu") or "").replace("\r\n", "\n")
+        if part == "tout":
+            new_text = body
+        elif part == "entete":
+            new_text = join_sections(body, sections)
+        else:
+            try:
+                i = int(part)
+                title = request.form.get("titre", "").strip() or sections[i][0]
+                sections[i] = (title, body)
+            except (ValueError, IndexError):
+                abort(400)
+            new_text = join_sections(pre, sections)
+        if request.form.get("action") == "ajouter":  # nouveau chapitre après celui-ci
+            pre2, secs2 = split_sections(new_text)
+            pos = (int(part) + 1) if part.isdigit() else len(secs2)
+            secs2.insert(pos, (request.form.get("nouveau_titre", "").strip() or "Nouveau chapitre", ""))
+            new_text = join_sections(pre2, secs2)
+            part = str(pos)
+        b.document_md = new_text
+        b.updated_by = current_user
+        audit("bp.document", b, {"partie": part})
+        db.session.commit()
+        problems = document_check(b, new_text)
+        if problems:
+            flash("Document enregistré, mais à vérifier : " + " ; ".join(problems[:5]), "warning")
+        else:
+            flash("Document enregistré.", "success")
+        return redirect(url_for("bps.document_edit", bp_id=b.id, partie=part))
+    if part == "tout":
+        content, title = text, None
+    elif part == "entete":
+        content, title = pre, None
+    else:
+        try:
+            title, content = sections[int(part)]
+        except (ValueError, IndexError):
+            abort(404)
+    model, _, _ = compute(b)
+    return render_template("bps/document_edit.html", b=b, model=model, sections=sections, part=part,
+                           content=content, title=title, currencies=_currencies(), own=bool(b.document_md),
+                           problems=document_check(b, text))

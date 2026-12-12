@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Document du modèle – {{ t.name }}{% endblock %}
+{% block content %}
+<h4>Document rédigé du modèle « {{ t.name }} » <span class="badge text-bg-primary">v{{ t.version }}</span></h4>
+<p class="small text-muted">Ce texte sert de point de départ au document de chaque business plan du modèle. L'aperçu utilise les valeurs par défaut du modèle.</p>
+<div class="row g-2">
+  <div class="col-lg-5">
+    <form method="post" class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <textarea rows="28" class="form-control doc-editor border-0 rounded-0" name="contenu" spellcheck="true" lang="fr">{{ content }}</textarea>
+      <div class="card-footer bg-white d-flex gap-2">
+        <button class="btn btn-primary btn-sm" name="action" value="enregistrer">Enregistrer</button>
+        <a class="btn btn-light btn-sm" href="{{ url_for('domains.template_form', template_id=t.id) }}">Retour au modèle</a>
+        {% if t.document_md %}<button class="btn btn-outline-danger btn-sm ms-auto" name="action" value="vider" onclick="return confirm('Revenir au plan type par défaut ?')">Plan type par défaut</button>{% endif %}
+      </div>
+    </form>
+    <details class="card mt-2"><summary class="card-header bg-white fw-semibold">Aide à la rédaction</summary><div class="card-body">{% include "bps/_document_help.html" %}</div></details>
+  </div>
+  <div class="col-lg-7"><iframe class="doc-frame" src="{{ url_for('domains.template_document_preview', template_id=t.id) }}" title="Aperçu"></iframe></div>
+</div>
+{% endblock %}

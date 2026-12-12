@@ -90,7 +90,18 @@ def seed_domains():
                          p["currency_code"], p["amount_unit"])
             loaded.append(dom.name)
     _link_eurusd(dom)
+    _seed_documents(gen, presets.GENERIC_DOCUMENT)
+    doc_path = Path(current_app.config["MODELES_DIR"]) / p["document_file"]
+    if doc_path.is_file():
+        _seed_documents(dom, doc_path.read_text(encoding="utf-8"))
     return loaded
+
+
+def _seed_documents(dom, text: str):
+    """Modèle de document rédigé des modèles du domaine qui n'en ont pas encore."""
+    for t in dom.templates:
+        if not t.document_md:
+            t.document_md = text
 
 
 def _link_eurusd(dom):
@@ -120,10 +131,16 @@ def upgrade_schema():
         if "revision" not in cols:
             db.session.execute(text("ALTER TABLE bp_template ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"))
             db.session.commit()
+        if "document_md" not in cols:
+            db.session.execute(text("ALTER TABLE bp_template ADD COLUMN document_md TEXT"))
+            db.session.commit()
     if "business_plan" in insp.get_table_names():
         cols = {c["name"] for c in insp.get_columns("business_plan")}
         if "structure_json" not in cols:
             db.session.execute(text("ALTER TABLE business_plan ADD COLUMN structure_json TEXT"))
+            db.session.commit()
+        if "document_md" not in cols:
+            db.session.execute(text("ALTER TABLE business_plan ADD COLUMN document_md TEXT"))
             db.session.commit()
 
 

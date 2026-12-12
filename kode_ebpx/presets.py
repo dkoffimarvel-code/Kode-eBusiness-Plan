@@ -27,6 +27,8 @@ CAOUTCHOUC = {
         "résultat, trésorerie annuelle et mensuelle, bilan et sensibilité sur six exercices."
     ),
     "file": "caoutchouc_naturel.xlsx",
+    # Modèle de document rédigé, confidentiel lui aussi (non versionné)
+    "document_file": "caoutchouc_naturel_document.txt",
     "template_name": "Business plan – unité de transformation de caoutchouc naturel",
     "currency_code": "XOF",
     "amount_unit": 1000,
@@ -246,3 +248,128 @@ def build_generic_workbook() -> bytes:
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Documents rédigés
+# ---------------------------------------------------------------------------
+# Document de départ d'un modèle qui n'en a pas : structure et exemples de syntaxe.
+STARTER_DOCUMENT = """---
+surtitre: {{client.nom}}
+titre: Plan d'affaires — {{bp.nom}}
+sous-titre: {{domaine}}
+lieu: {{client.ville}} {{client.pays}} · {{date}}
+mention: Montants en {{devise}}.
+pied: {{client.nom}} — Plan d'affaires
+filigrane: auto
+---
+
+[[sommaire]]
+
+[[saut de page]]
+
+# 1. Synthèse
+
+Rédigez ici la synthèse du projet. Le bouton « Aide à la rédaction » rappelle comment insérer les valeurs, tableaux et graphiques du modèle.
+
+# 2. Le projet
+
+# 3. Le marché
+
+# 4. Prévisions financières
+
+# 5. Rentabilité
+"""
+
+GENERIC_DOCUMENT = """---
+surtitre: {{client.nom}}
+titre: Plan d'affaires — {{bp.nom}}
+sous-titre: Business plan sur cinq ans
+lieu: {{client.ville}} {{client.pays}} · {{date}}
+mention: Montants en milliers de {{devise}}.
+pied: {{client.nom}} — Plan d'affaires {{bp.nom}}
+filigrane: auto
+---
+
+[[sommaire]]
+
+[[saut de page]]
+
+[[scénario prix-10
+Hypothèses!C6:G6 = 1,08
+]]
+
+[[scénario volume-20
+Hypothèses!C4 = 8000
+]]
+
+# 1. Synthèse
+
+{{client.nom}} prévoit un chiffre d'affaires de {{=Résultat!C5}} en année 1 et de {{=Résultat!G5}} en année 5, pour un investissement initial de {{=Hypothèses!C12}}.
+
+[[indicateurs
+Chiffre d'affaires (an 1) | {{=Résultat!C5}} | {{=Hypothèses!C4}} unités vendues
+Excédent brut d'exploitation (an 1) | {{=Résultat!C9}} | avant amortissements et frais financiers
+Résultat net (an 1) | {{=Résultat!C14}} | après impôt
+Investissement initial | {{=Hypothèses!C12}} | dont {{=Hypothèses!C14}} de fonds propres
+VAN | {{=Trésorerie!C14}} | au taux de {{=Hypothèses!C18 %}}
+TRI du projet | {{=Trésorerie!C15 0,0%}} | sur cinq ans
+]]
+
+::: encadré Points clés
+- Croissance annuelle des volumes de {{=Hypothèses!C5 %}}.
+- Emprunt bancaire de {{=Hypothèses!C15}} sur {{=Hypothèses!C17}} ans au taux de {{=Hypothèses!C16 0,0%}}.
+:::
+
+# 2. Le projet
+
+Décrivez ici le projet, le produit et son marché.
+
+# 3. Prévisions financières
+
+## 3.1 Compte de résultat
+
+[[tableau
+colonnes: | An 1 | An 2 | An 3 | An 4 | An 5
+ligne: Chiffre d'affaires | Résultat!C5:G5
+ligne: Coûts variables | Résultat!C6:G6
+gras: Marge sur coûts variables | Résultat!C7:G7
+ligne: Charges fixes | Résultat!C8:G8
+total: Excédent brut d'exploitation | Résultat!C9:G9
+ligne: Dotations aux amortissements | Résultat!C10:G10
+ligne: Frais financiers | Résultat!C11:G11
+ligne: Impôt sur les bénéfices | Résultat!C13:G13
+total: Résultat net | Résultat!C14:G14
+]]
+
+[[graphique
+type: barres
+catégories: An 1 | An 2 | An 3 | An 4 | An 5
+série: Chiffre d'affaires | Résultat!C5:G5
+série: Résultat net | Résultat!C14:G14
+étiquettes: toutes
+légende: Figure 1 — Chiffre d'affaires et résultat net prévisionnels.
+]]
+
+## 3.2 Flux de trésorerie
+
+[[tableau
+colonnes: | An 0 | An 1 | An 2 | An 3 | An 4 | An 5
+ligne: Capacité d'autofinancement | Trésorerie!B7:G7
+ligne: Investissements | Trésorerie!B8:G8
+ligne: Apports et emprunts | Trésorerie!B9:G9
+ligne: Remboursement d'emprunt | Trésorerie!B10:G10
+total: Flux net de trésorerie | Trésorerie!B11:G11
+ligne: Trésorerie cumulée | Trésorerie!B12:G12
+]]
+
+# 4. Rentabilité et sensibilité
+
+[[tableau
+colonnes: Scénario | VAN | TRI
+ligne: Base | {{=Trésorerie!C14}} | {{=Trésorerie!C15 0,0%}}
+ligne: Prix de vente −10 % | {{=Trésorerie!C14@prix-10}} | {{=Trésorerie!C15@prix-10 0,0%}}
+ligne: Volume de départ −20 % | {{=Trésorerie!C14@volume-20}} | {{=Trésorerie!C15@volume-20 0,0%}}
+note: Chaque scénario est recalculé avec le modèle complet du business plan.
+]]
+"""

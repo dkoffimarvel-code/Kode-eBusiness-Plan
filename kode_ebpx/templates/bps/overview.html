@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block title %}{{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab='overview' %}{% include "bps/_header.html" %}
+{% if errors %}<div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle"></i> {{ errors }} formule(s) renvoient une erreur (#DIV/0!, #VALUE!…) avec les hypothèses actuelles : vérifiez les saisies.</div>{% endif %}
+<div class="d-flex justify-content-end mb-2"><form class="d-flex gap-2 align-items-center small"><span class="text-muted">Contre-valeur en</span><select class="form-select form-select-sm" name="devise" onchange="this.form.submit()" style="width:110px"><option value="">—</option>{% for cur in currencies %}<option {% if cur.code==display %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select></form></div>
+<div class="row g-3 mb-3">
+{% for k in kpis %}<div class="col-md-3"><div class="card kpi p-3 h-100"><div class="label">{{ k.label }}</div><div class="value">{{ k.text }}</div>{% if k.converted %}<div class="conv">≈ {{ k.converted }}</div>{% elif display and k.kind=='money' and display != b.template.currency_code %}<div class="conv text-danger">taux {{ b.template.currency_code }}→{{ display }} non paramétré</div>{% endif %}<div class="small text-muted mt-1"><code>{{ k.ref }}</code></div></div></div>{% else %}
+<div class="col-12"><div class="alert alert-info">Aucun indicateur clé configuré pour ce modèle (Paramétrage › Domaines › Configurer).</div></div>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-8">{% if chart %}<div class="card p-3"><div class="fw-semibold mb-2">Évolution ({{ chart.unit }})</div><div style="height:300px"><canvas id="chart"></canvas></div></div>{% endif %}</div>
+  <div class="col-lg-4"><div class="card p-3">
+    <div class="fw-semibold mb-2">Informations</div>
+    <dl class="row small mb-0">
+      <dt class="col-5">Société</dt><dd class="col-7">{{ b.client.company.name }}</dd>
+      <dt class="col-5">Modèle</dt><dd class="col-7">{{ b.template }}</dd>
+      <dt class="col-5">Devise</dt><dd class="col-7">{{ b.currency.code }} <span class="text-muted">(modèle en {{ b.template.currency_code }}, {{ b.template.config.get('unit_label','') }})</span></dd>
+      <dt class="col-5">Hypothèses saisies</dt><dd class="col-7">{{ n_overrides }} cellule(s) modifiée(s)</dd>
+      <dt class="col-5">Créé</dt><dd class="col-7">{{ b.created_at|dt }} {{ b.created_by or '' }}</dd>
+      <dt class="col-5">Modifié</dt><dd class="col-7">{{ b.updated_at|dt }} {{ b.updated_by or '' }}</dd>
+      {% if b.parent %}<dt class="col-5">Issu de</dt><dd class="col-7"><a href="{{ url_for('bps.overview', bp_id=b.parent.id) }}">{{ b.parent }}</a></dd>{% endif %}
+    </dl>
+    {% if b.description %}<p class="small mt-2 mb-0">{{ b.description }}</p>{% endif %}
+    <hr>
+    <form method="post" action="{{ url_for('bps.bp_status', bp_id=b.id) }}" class="d-flex gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select class="form-select form-select-sm" name="status">{% for k,l in statuses.items() %}<option value="{{ k }}" {% if k==b.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <button class="btn btn-sm btn-outline-primary text-nowrap">Changer le statut</button>
+    </form>
+    {% if can('bp.edit') %}
+    <details class="mt-2"><summary class="small">Renommer / description / devise</summary>
+      <form method="post" action="{{ url_for('bps.bp_edit', bp_id=b.id) }}" class="mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="form-control form-control-sm mb-1" name="name" value="{{ b.name }}">
+        <textarea class="form-control form-control-sm mb-1" name="description" rows="2" placeholder="Description">{{ b.description or '' }}</textarea>
+        <select class="form-select form-select-sm mb-1" name="currency_id">{% for cur in currencies %}<option value="{{ cur.id }}" {% if cur.id==b.currency_id %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-primary">Enregistrer</button>
+      </form></details>{% endif %}
+    {% if can('bp.delete') %}<form method="post" action="{{ url_for('bps.bp_delete', bp_id=b.id) }}" class="mt-2" onsubmit="return confirm('Supprimer définitivement ce business plan ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-link text-danger p-0">Supprimer ce business plan</button></form>{% endif %}
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if chart %}<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script>
+const data = {{ chart|tojson }};
+const palette = ['#1f3864','#f0b429','#12b76a','#d92d20','#7a5af8'];
+new Chart(document.getElementById('chart'), {type:'bar', data:{labels:data.categories, datasets:data.series.map((s,i)=>({label:s.label, data:s.data, backgroundColor:palette[i%5]}))},
+ options:{maintainAspectRatio:false, animation:false, plugins:{tooltip:{callbacks:{label:(c)=>c.dataset.label+' : '+(c.parsed.y||0).toLocaleString('fr-FR',{maximumFractionDigits:0})}}}, scales:{y:{ticks:{callback:(v)=>v.toLocaleString('fr-FR')}}}}});
+</script>{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Rôles{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h4>Rôles &amp; droits</h4><a class="btn btn-primary" href="{{ url_for('admin.role_form') }}"><i class="bi bi-plus-lg"></i> Nouveau rôle</a></div>
+<div class="card"><div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+<thead><tr><th>Rôle</th>{% for code, grp, label in permissions %}<th class="text-center small" title="{{ label }}" style="writing-mode:vertical-rl;transform:rotate(180deg);height:150px">{{ label }}</th>{% endfor %}<th></th></tr></thead><tbody>
+{% for r in roles %}<tr><td><b>{{ r.name }}</b><div class="small text-muted">{{ r.description or '' }}</div></td>
+{% for code, grp, label in permissions %}<td class="text-center">{% if code in r.permissions %}<i class="bi bi-check-lg text-success"></i>{% endif %}</td>{% endfor %}
+<td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.role_form', role_id=r.id) }}">Modifier</a>
+<form class="d-inline" method="post" action="{{ url_for('admin.role_delete', role_id=r.id) }}" onsubmit="return confirm('Supprimer ce rôle ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Supprimer</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

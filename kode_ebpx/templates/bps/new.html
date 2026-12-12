@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Nouveau business plan{% endblock %}
+{% block content %}
+<h4>Nouveau business plan — {{ c.name }}</h4>
+<form method="post" class="card p-3" style="max-width:720px">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="mb-2"><label class="form-label">Nom du business plan *</label><input class="form-control" name="name" required placeholder="Ex. : Scénario prudent cours SICOM 2 100 USD"></div>
+<div class="mb-2"><label class="form-label">Point de départ</label>
+<select class="form-select" name="copy_from"><option value="">Modèle prédéfini du domaine ({{ c.domain.active_template or 'aucun' }})</option>
+{% for b in c.business_plans %}<option value="{{ b.id }}" {% if b.id==src_id %}selected{% endif %}>Copie de « {{ b.name }} » v{{ b.version }} ({{ b.status_label }})</option>{% endfor %}</select>
+<div class="form-text">Une copie reprend toutes les hypothèses saisies : idéal pour une nouvelle version ou un scénario. Un nom identique à un business plan existant crée la version suivante.</div></div>
+<div class="mb-2"><label class="form-label">Devise</label><select class="form-select" name="currency_id">{% for cur in currencies %}<option value="{{ cur.id }}" {% if cur.id==c.currency_id %}selected{% endif %}>{{ cur.code }} – {{ cur.name }}</option>{% endfor %}</select></div>
+<div class="mb-3"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="2"></textarea></div>
+<div><button class="btn btn-primary">Créer</button> <a class="btn btn-light" href="{{ url_for('clients.client_view', client_id=c.id) }}">Annuler</a></div>
+</form>
+{% endblock %}

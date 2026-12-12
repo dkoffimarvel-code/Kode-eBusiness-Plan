@@ -1,0 +1,17 @@
+<div class="row g-2">
+  <div class="col-md-3"><label class="form-label">Code *</label><input class="form-control" name="code" value="{{ c.code if c else '' }}" required></div>
+  <div class="col-md-6"><label class="form-label">Raison sociale *</label><input class="form-control" name="name" value="{{ c.name if c else '' }}" required></div>
+  <div class="col-md-3"><label class="form-label">Forme juridique</label><input class="form-control" name="legal_form" value="{{ c.legal_form or '' if c else '' }}"></div>
+  <div class="col-md-4"><label class="form-label">N° contribuable / RCCM</label><input class="form-control" name="tax_id" value="{{ c.tax_id or '' if c else '' }}"></div>
+  <div class="col-md-8"><label class="form-label">Adresse</label><input class="form-control" name="address" value="{{ c.address or '' if c else '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Ville</label><input class="form-control" name="city" value="{{ c.city or '' if c else '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Pays</label><input class="form-control" name="country" value="{{ c.country or '' if c else '' }}"></div>
+  <div class="col-md-3"><label class="form-label">Téléphone</label><input class="form-control" name="phone" value="{{ c.phone or '' if c else '' }}"></div>
+  <div class="col-md-3"><label class="form-label">E-mail</label><input class="form-control" name="email" value="{{ c.email or '' if c else '' }}"></div>
+  <div class="col-md-4"><label class="form-label">Devise de base *</label>
+    <select class="form-select" name="base_currency_id">{% for cur in currencies %}<option value="{{ cur.id }}" {% if (c and c.base_currency_id==cur.id) or (not c and cur.code=='XOF') %}selected{% endif %}>{{ cur }}</option>{% endfor %}</select></div>
+  <div class="col-md-4"><label class="form-label">Unité d'affichage des montants</label>
+    <select class="form-select" name="amount_unit">{% for v, l in [(1,'Unités'),(1000,'Milliers (K)'),(1000000,'Millions (M)')] %}<option value="{{ v }}" {% if c and c.amount_unit==v or (not c and v==1000) %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label">Début d'exercice (mois)</label><input class="form-control" type="number" min="1" max="12" name="fiscal_year_start_month" value="{{ c.fiscal_year_start_month if c else 1 }}"></div>
+  <div class="col-md-2"><label class="form-label">Horizon (ans)</label><input class="form-control" type="number" min="1" max="30" name="default_horizon_years" value="{{ c.default_horizon_years if c else 6 }}"></div>
+</div>

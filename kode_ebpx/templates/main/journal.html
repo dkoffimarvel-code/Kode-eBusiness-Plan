@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Journal d'audit{% endblock %}
+{% block content %}
+<h4>Journal d'audit <small class="text-muted fs-6">500 dernières opérations</small></h4>
+<div class="card"><table class="table table-sm mb-0">
+<thead><tr><th>Date</th><th>Utilisateur</th><th>Société</th><th>Action</th><th>Objet</th><th>Détails</th></tr></thead><tbody>
+{% for l in logs %}<tr><td class="text-nowrap">{{ l.at|dt }}</td><td>{{ l.user or '' }}</td><td>{{ l.company.code if l.company else '' }}</td><td><code>{{ l.action }}</code></td><td>{{ l.object_type or '' }} {{ l.object_id or '' }}</td><td class="small text-muted">{{ l.details or '' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

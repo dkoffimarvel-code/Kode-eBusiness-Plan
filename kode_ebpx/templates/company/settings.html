@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}Paramétrage société{% endblock %}
+{% block content %}
+<h4>Paramétrage de la société {{ c.name }}</h4>
+<form method="post" class="card p-3 mb-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="settings_form" value="1">
+  {% include "company/_fields.html" %}
+  <hr>
+  <div class="row g-2">
+    <div class="col-md-3"><label class="form-label">Préfixe des codes clients</label><input class="form-control" name="client_code_prefix" value="{{ c.client_code_prefix }}"></div>
+    <div class="col-md-3"><label class="form-label">Statut d'un nouveau business plan</label>
+      <select class="form-select" name="bp_status_on_create">{% for k,l in [('brouillon','Brouillon'),('en_revue','En revue')] %}<option value="{{ k }}" {% if c.bp_status_on_create==k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-6 pt-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="export_include_cover" id="cov" {% if c.export_include_cover %}checked{% endif %}><label class="form-check-label" for="cov">Ajouter une page de garde (identité, indicateurs clés, contre-valeur en devise) à l'export Excel</label></div></div>
+  </div>
+  <div class="mt-3"><label class="form-label">Domaines d'activité ouverts à la société <span class="text-muted small">(aucun coché = tous)</span></label>
+    <div>{% for d in domains %}<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="domain_ids" value="{{ d.id }}" id="d{{ d.id }}" {% if d in c.allowed_domains %}checked{% endif %}><label class="form-check-label" for="d{{ d.id }}">{{ d.name }}</label></div>{% endfor %}</div></div>
+  <div class="mt-3"><button class="btn btn-primary">Enregistrer</button></div>
+</form>
+
+<div class="card" id="taux">
+  <div class="card-header bg-white fw-semibold">Taux de change de la société <span class="text-muted small fw-normal">— 1 devise source = taux × devise cible ; le taux le plus récent s'applique, l'inverse est déduit automatiquement</span></div>
+  <table class="table table-sm mb-0"><thead><tr><th>De</th><th>Vers</th><th class="text-end">Taux</th><th>En vigueur au</th><th></th></tr></thead><tbody>
+  {% for r in rates %}<tr><td>{{ r.from_currency.code }}</td><td>{{ r.to_currency.code }}</td><td class="text-end">{{ r.rate|fmt('#,##0.000000') }}</td><td>{{ r.valid_from|d }}</td>
+  <td class="text-end"><form method="post" action="{{ url_for('company.delete_rate', rate_id=r.id) }}" onsubmit="return confirm('Supprimer ce taux ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-link text-danger p-0">Supprimer</button></form></td></tr>
+  {% else %}<tr><td colspan="5" class="text-muted">Aucun taux.</td></tr>{% endfor %}
+  </tbody></table>
+  <form method="post" action="{{ url_for('company.add_rate') }}" class="row g-2 p-3 border-top">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-3"><select class="form-select form-select-sm" name="from_currency_id">{% for cur in currencies %}<option value="{{ cur.id }}" {% if cur.code=='EUR' %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select class="form-select form-select-sm" name="to_currency_id">{% for cur in currencies %}<option value="{{ cur.id }}" {% if cur.id==c.base_currency_id %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><input class="form-control form-control-sm" name="rate" placeholder="Taux" required></div>
+    <div class="col-md-2"><input class="form-control form-control-sm" type="date" name="valid_from"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Ajouter</button></div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block title %}{{ sheet_name }} – {{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab=sheet_name %}{% include "bps/_header.html" %}
+<form method="post" id="sheet-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+  <div class="legend small"><span style="color:#00f;background:#f5f8ff">saisie</span><span style="background:#fffbd6">hypothèse critique</span><span style="background:#e8f0ff;font-weight:700">modifiée</span><span style="color:#3b5bdb;font-style:italic">report par formule</span>
+  <a class="ms-2" href="{{ url_for('bps.sheet', bp_id=b.id, sheet=sheet_name, inputs=('0' if only_inputs else '1')) }}">{{ 'Afficher toutes les lignes' if only_inputs else 'Lignes de saisie uniquement' }}</a></div>
+  <div class="d-flex align-items-center gap-2">
+    <span id="dirty-count" class="small text-warning fw-semibold"></span>
+    {% if editable %}<button class="btn btn-primary btn-sm"><i class="bi bi-calculator"></i> Enregistrer et recalculer</button>{% elif b.is_locked %}<span class="badge text-bg-secondary"><i class="bi bi-lock"></i> Verrouillé ({{ b.status_label }})</span>{% endif %}
+  </div>
+</div>
+<div class="sheet-wrap">
+<table class="sheet" style="width:{{ grid.width }}px">
+  <colgroup><col style="width:42px">{% for c in grid.cols %}<col style="width:{{ c.width }}px">{% endfor %}</colgroup>
+  <thead><tr><th class="rowh"></th>{% for c in grid.cols %}<th>{{ c.letter }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in grid.rows %}{% set has_input = row.cells|selectattr('input')|list %}
+  <tr {% if only_inputs and not has_input %}class="hidden-row"{% endif %}><th class="rowh">{{ row.index }}</th>
+    {% for cell in row.cells %}{% set m = cell.meta %}
+      {% if cell.input and editable %}
+      <td class="inp {% if m.critical %}crit{% endif %} {% if cell.overridden %}ovr{% elif cell.formula %}fx{% endif %}" {% if cell.span %}rowspan="{{ cell.span[0] }}" colspan="{{ cell.span[1] }}"{% endif %} title="{{ sheet_name }}!{{ cell.addr }}{% if cell.formula %} — formule du modèle : {{ cell.formula }}{% if cell.overridden %} (vider la cellule pour la rétablir){% endif %}{% endif %}">
+        <input name="c_{{ cell.addr }}" value="{{ cell.raw }}" autocomplete="off"></td>
+      {% else %}
+      <td class="{% if cell.numeric %}num{% endif %} {% if cell.error %}err{% endif %}" {% if cell.span %}rowspan="{{ cell.span[0] }}" colspan="{{ cell.span[1] }}"{% endif %}
+        style="{% if m %}{% if m.fill %}background:#{{ m.fill[2:] }};{% endif %}{% if m.bold %}font-weight:700;{% endif %}{% if m.italic %}font-style:italic;{% endif %}{% if m.font_color and m.font_color not in ('FF000000',) %}color:#{{ m.font_color[2:] }};{% endif %}{% if m.align in ('center','right','left') %}text-align:{{ m.align }};{% endif %}{% if m.indent %}padding-left:{{ 5 + m.indent*10 }}px;{% endif %}{% endif %}"
+        {% if cell.text|length > 20 %}title="{{ cell.text }}"{% endif %}>{{ cell.text }}</td>
+      {% endif %}
+    {% endfor %}
+  </tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+</form>
+{% if editable %}<form method="post" action="{{ url_for('bps.reset_sheet', bp_id=b.id, sheet=sheet_name) }}" class="mt-2" onsubmit="return confirm('Rétablir toutes les valeurs du modèle sur cette feuille ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-link text-danger p-0">Rétablir les valeurs du modèle sur cette feuille</button></form>{% endif %}
+<p class="small text-muted mt-1">Saisie à la française acceptée : « 2 300 », « 1,5 », « 15 % ». Une cellule en italique reprend la valeur de l'année précédente par formule ; y saisir une valeur rompt le report à partir de cette année (comme dans Excel).</p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/sheet.js') }}"></script>{% endblock %}

@@ -1,0 +1,25 @@
+<div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+  <div>
+    <div class="small text-muted"><a href="{{ url_for('clients.client_view', client_id=b.client_id) }}">{{ b.client.name }}</a> · {{ b.client.domain.name }}</div>
+    <h4 class="mb-0">{{ b.name }} <span class="badge text-bg-light border">v{{ b.version }}</span> <span class="badge badge-{{ b.status }}">{{ b.status_label }}</span></h4>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if can('bp.export') %}
+    <div class="dropdown"><button class="btn btn-success dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-file-earmark-excel"></i> Exporter en Excel</button>
+      <div class="dropdown-menu dropdown-menu-end p-3" style="width:330px">
+        <form action="{{ url_for('bps.bp_export', bp_id=b.id) }}">
+          <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="formules" id="m1" checked><label class="form-check-label" for="m1">Classeur complet avec formules</label></div>
+          <div class="form-check mb-2"><input class="form-check-input" type="radio" name="mode" value="valeurs" id="m2"><label class="form-check-label" for="m2">Valeurs figées (calculées par l'ERP)</label></div>
+          <label class="form-label small">Contre-valeur des indicateurs en</label>
+          <select class="form-select form-select-sm mb-2" name="devise"><option value="">— aucune —</option>{% for cur in currencies %}<option {% if cur.code == (display or '') %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select>
+          <button class="btn btn-success btn-sm w-100">Télécharger</button>
+        </form></div></div>
+    {% endif %}
+    {% if can('bp.edit') %}<a class="btn btn-outline-primary" href="{{ url_for('bps.bp_new', client_id=b.client_id, source=b.id) }}"><i class="bi bi-files"></i> Nouvelle version</a>{% endif %}
+  </div>
+</div>
+<ul class="nav nav-tabs sheet-tabs mb-2">
+  <li class="nav-item"><a class="nav-link {% if active_tab=='overview' %}active{% endif %}" href="{{ url_for('bps.overview', bp_id=b.id) }}"><i class="bi bi-speedometer"></i> Synthèse</a></li>
+  {% for s in model.sheets %}<li class="nav-item"><a class="nav-link {% if active_tab==s.name %}active{% endif %}" href="{{ url_for('bps.sheet', bp_id=b.id, sheet=s.name) }}">{{ s.name }}</a></li>{% endfor %}
+  <li class="nav-item"><a class="nav-link {% if active_tab=='changes' %}active{% endif %}" href="{{ url_for('bps.changes', bp_id=b.id) }}"><i class="bi bi-pencil-square"></i> Saisies</a></li>
+</ul>

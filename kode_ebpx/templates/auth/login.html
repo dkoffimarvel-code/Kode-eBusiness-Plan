@@ -1,0 +1,17 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion · ERP Kode eBPx</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}"></head>
+<body><div class="login-wrap"><div class="card p-4" style="width:380px">
+  <h4 class="mb-0" style="color:var(--kode)"><i class="bi bi-graph-up-arrow"></i> ERP Kode eBPx</h4>
+  <p class="text-muted small">Business plans multi-sociétés et multi-devises</p>
+  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="alert alert-{{ cat }} py-2 small">{{ m }}</div>{% endfor %}{% endwith %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-2"><label class="form-label small">Compte</label><input class="form-control" name="username" autofocus required></div>
+    <div class="mb-2"><label class="form-label small">Mot de passe</label><input class="form-control" type="password" name="password" required></div>
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="remember" id="rem"><label class="form-check-label small" for="rem">Rester connecté</label></div>
+    <button class="btn btn-primary w-100">Se connecter</button>
+  </form>
+</div></div></body></html>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Modèle{% endblock %}
+{% block content %}
+<h4>Modèle « {{ t.name }} » <span class="badge text-bg-primary">v{{ t.version }}</span> <small class="text-muted fs-6">domaine {{ t.domain.name }}</small></h4>
+<div class="row g-3">
+<div class="col-lg-7">
+<form method="post" class="card p-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row g-2"><div class="col-md-6"><label class="form-label">Nom</label><input class="form-control" name="name" value="{{ t.name }}"></div>
+<div class="col-md-3"><label class="form-label">Devise du modèle</label><select class="form-select" name="currency_code">{% for cur in currencies or [] %}<option {% if cur.code==t.currency_code %}selected{% endif %}>{{ cur.code }}</option>{% endfor %}</select></div>
+<div class="col-md-3"><label class="form-label">Unité des montants</label><select class="form-select" name="amount_unit">{% for v,l in [(1,'Unités'),(1000,'Milliers'),(1000000,'Millions')] %}<option value="{{ v }}" {% if t.amount_unit==v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+<div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2">{{ t.notes or '' }}</textarea></div>
+<div class="col-12"><label class="form-label">Configuration (JSON) : indicateurs clés, graphique, textes dynamiques</label>
+<textarea class="form-control font-monospace" name="config_json" rows="22" style="font-size:.78rem">{{ config_text }}</textarea>
+<div class="form-text">« kpis » : liste de {label, ref (« Feuille!C12 »), kind : money | pct | ratio | number} ; « chart » : {categories, series:[{label, range}]} ; « text_cells » : {« Feuille!A1 » : « texte avec {{ '{{client.nom}}' }} »} ; « unit_label » ; « first_sheet ».</div></div></div>
+{% if not t.is_active %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="activate" id="a"><label class="form-check-label" for="a">Faire de ce modèle le modèle actif du domaine</label></div>{% endif %}
+<div class="mt-3"><button class="btn btn-primary">Enregistrer</button> <a class="btn btn-light" href="{{ url_for('domains.domain_form', domain_id=t.domain_id) }}">Retour</a></div>
+</form></div>
+<div class="col-lg-5"><div class="card"><div class="card-header bg-white fw-semibold">Structure du classeur</div>
+<table class="table table-sm mb-0"><thead><tr><th>Feuille</th><th class="text-end">Formules</th><th class="text-end">Saisies</th></tr></thead><tbody>
+{% for name, nf, ni in stats %}<tr><td>{{ name }}</td><td class="text-end">{{ nf }}</td><td class="text-end">{{ ni }}</td></tr>{% endfor %}
+<tr class="fw-semibold"><td>Total</td><td class="text-end">{{ model.formulas|length }}</td><td class="text-end">{{ model.input_cells()|length }}</td></tr>
+</tbody></table></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Comparaison – {{ c.name }}{% endblock %}
+{% block content %}
+<h4>Comparaison des business plans — <a href="{{ url_for('clients.client_view', client_id=c.id) }}">{{ c.name }}</a></h4>
+<div class="card"><table class="table table-sm mb-0"><thead><tr><th>Indicateur</th>{% for b, ks in cols %}<th class="text-end"><a href="{{ url_for('bps.overview', bp_id=b.id) }}">{{ b.name }}</a> v{{ b.version }}<div class="small fw-normal"><span class="badge badge-{{ b.status }}">{{ b.status_label }}</span></div></th>{% endfor %}</tr></thead><tbody>
+{% for label in labels %}<tr><td>{{ label }}</td>{% for b, ks in cols %}{% set k = ks|selectattr('label','equalto',label)|first %}<td class="text-end">{{ k.text if k else '' }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

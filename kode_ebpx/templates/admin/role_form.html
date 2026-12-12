@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Rôle{% endblock %}
+{% block content %}
+<h4>{{ 'Rôle ' ~ r.name if r else 'Nouveau rôle' }}</h4>
+<form method="post" class="card p-3" style="max-width:720px">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="mb-2"><label class="form-label">Nom *</label><input class="form-control" name="name" value="{{ r.name if r else '' }}" required></div>
+<div class="mb-3"><label class="form-label">Description</label><input class="form-control" name="description" value="{{ r.description or '' if r else '' }}"></div>
+{% set ns = namespace(grp='') %}
+{% for code, grp, label in permissions %}{% if grp != ns.grp %}<div class="fw-semibold mt-2">{{ grp }}</div>{% set ns.grp = grp %}{% endif %}
+<div class="form-check"><input class="form-check-input" type="checkbox" name="permissions" value="{{ code }}" id="p{{ loop.index }}" {% if r and code in r.permissions %}checked{% endif %}><label class="form-check-label" for="p{{ loop.index }}">{{ label }} <code class="small">{{ code }}</code></label></div>{% endfor %}
+<div class="mt-3"><button class="btn btn-primary">Enregistrer</button> <a class="btn btn-light" href="{{ url_for('admin.roles') }}">Annuler</a></div>
+</form>
+{% endblock %}

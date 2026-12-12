@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Domaines d'activité{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3"><h4>Domaines d'activité &amp; modèles de business plan</h4><a class="btn btn-primary" href="{{ url_for('domains.domain_form') }}"><i class="bi bi-plus-lg"></i> Nouveau domaine</a></div>
+<div class="card"><table class="table table-hover mb-0">
+<thead><tr><th>Code</th><th>Domaine</th><th>Modèle actif</th><th>Versions</th><th>Clients</th><th>Statut</th><th></th></tr></thead><tbody>
+{% for d in domains %}{% set t = d.active_template %}<tr><td>{{ d.code }}</td><td><b>{{ d.name }}</b><div class="small text-muted">{{ (d.description or '')[:140] }}</div></td>
+<td>{% if t %}{{ t.name }} <span class="badge text-bg-primary">v{{ t.version }}</span>{% else %}<span class="badge text-bg-danger">Aucun modèle – à importer</span>{% endif %}</td>
+<td>{{ d.templates|length }}</td><td>{{ counts[d.id] }}</td><td>{% if d.active %}<span class="badge text-bg-success">Actif</span>{% else %}<span class="badge text-bg-secondary">Inactif</span>{% endif %}</td>
+<td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('domains.domain_form', domain_id=d.id) }}">Ouvrir</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

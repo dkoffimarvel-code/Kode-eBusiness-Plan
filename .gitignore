@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+instance/
+*.db
+.pytest_cache/
+# Modèles Excel des clients : jamais versionnés (données confidentielles)
+modeles/*.xlsx
+modeles/*.xlsm
+config.env

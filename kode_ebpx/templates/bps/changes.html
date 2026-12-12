@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Saisies – {{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab='changes' %}{% include "bps/_header.html" %}
+<div class="card"><div class="card-header bg-white fw-semibold">Hypothèses modifiées par rapport au modèle ({{ rows|length }})</div>
+<table class="table table-sm mb-0"><thead><tr><th>Feuille</th><th>Cellule</th><th>Libellé de la ligne</th><th class="text-end">Valeur du modèle</th><th class="text-end">Valeur saisie</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="{{ url_for('bps.sheet', bp_id=b.id, sheet=r.v.sheet) }}">{{ r.v.sheet }}</a></td><td><code>{{ r.v.cell }}</code></td><td>{{ r.label or '' }}</td>
+<td class="text-end text-muted">{% if r.meta and r.meta.formula %}<code>{{ r.meta.formula }}</code>{% else %}{{ r.default|fmt(r.meta.number_format if r.meta else 'General') }}{% endif %}</td>
+<td class="text-end fw-semibold">{{ r.v.get()|fmt(r.meta.number_format if r.meta else 'General') }}</td></tr>
+{% else %}<tr><td colspan="5" class="text-muted p-3">Aucune saisie : ce business plan reprend intégralement le modèle.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

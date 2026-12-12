@@ -304,6 +304,8 @@ class BPTemplate(TimestampMixin, db.Model):
     notes = db.Column(db.Text)
     # Configuration : indicateurs clés, séries pour graphiques, feuilles masquées...
     config_json = db.Column(db.Text, nullable=False, default="{}")
+    # Modèle du document de business plan (texte rédigé, lié aux cellules du classeur)
+    document_md = db.Column(db.Text)
 
     domain = db.relationship("Domain", back_populates="templates")
     sheets = db.relationship("TemplateSheet", back_populates="template", cascade="all, delete-orphan",
@@ -442,6 +444,8 @@ class BusinessPlan(TimestampMixin, db.Model):
     description = db.Column(db.Text)
     # Lignes ajoutées / supprimées dans les onglets (voir engine/structure.py)
     structure_json = db.Column(db.Text)
+    # Document rédigé propre à ce business plan (vide : celui du modèle)
+    document_md = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
     updated_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
 

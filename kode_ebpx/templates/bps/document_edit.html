@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block title %}Rédaction – {{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab='document' %}{% include "bps/_header.html" %}
+<div class="row g-2">
+  <div class="col-lg-2">
+    <div class="list-group small mb-2">
+      <a class="list-group-item list-group-item-action py-1 {% if part=='tout' %}active{% endif %}" href="{{ url_for('bps.document_edit', bp_id=b.id, partie='tout') }}"><i class="bi bi-file-text"></i> Tout le document</a>
+      <a class="list-group-item list-group-item-action py-1 {% if part=='entete' %}active{% endif %}" href="{{ url_for('bps.document_edit', bp_id=b.id, partie='entete') }}"><i class="bi bi-journal"></i> Page de garde</a>
+      {% for t, _ in sections %}<a class="list-group-item list-group-item-action py-1 {% if part==loop.index0|string %}active{% endif %}" href="{{ url_for('bps.document_edit', bp_id=b.id, partie=loop.index0) }}">{{ t }}</a>{% endfor %}
+    </div>
+    <a class="btn btn-sm btn-outline-secondary w-100 mb-2" href="{{ url_for('bps.document', bp_id=b.id) }}"><i class="bi bi-eye"></i> Aperçu</a>
+    {% if own %}
+    <form method="post" onsubmit="return confirm('Remplacer le texte de ce business plan par celui du modèle du domaine ?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reinitialiser">
+      <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-arrow-counterclockwise"></i> Revenir au modèle</button>
+    </form>{% endif %}
+  </div>
+  <div class="col-lg-6">
+    {% if problems %}<div class="alert alert-warning small py-2"><strong>À vérifier :</strong><ul class="mb-0">{% for p in problems[:8] %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+    <form method="post" class="card">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="partie" value="{{ part }}">
+      <div class="card-header bg-white d-flex gap-2 align-items-center">
+        {% if title is not none %}<span class="text-muted">#</span><input class="form-control form-control-sm fw-semibold" name="titre" value="{{ title }}" aria-label="Titre du chapitre">
+        {% elif part=='entete' %}<span class="fw-semibold">Page de garde, sommaire et scénarios</span>
+        {% else %}<span class="fw-semibold">Tout le document</span>{% endif %}
+      </div>
+      <textarea rows="28" class="form-control doc-editor border-0 rounded-0" name="contenu" spellcheck="true" lang="fr">{{ content }}</textarea>
+      <div class="card-footer bg-white d-flex flex-wrap gap-2 align-items-center">
+        <button class="btn btn-primary btn-sm" name="action" value="enregistrer"><i class="bi bi-check-lg"></i> Enregistrer</button>
+        {% if part != 'entete' %}
+        <div class="input-group input-group-sm ms-auto" style="max-width:340px">
+          <input class="form-control" name="nouveau_titre" placeholder="Titre du nouveau chapitre">
+          <button class="btn btn-outline-primary" name="action" value="ajouter" title="Enregistrer puis ajouter un chapitre après celui-ci"><i class="bi bi-plus-lg"></i> Chapitre</button>
+        </div>{% endif %}
+      </div>
+    </form>
+    <p class="small text-muted mt-1">Pour supprimer un chapitre, ouvrez « Tout le document » et effacez-le. Le texte est enregistré pour ce business plan seulement ; les nouvelles versions le reprennent.</p>
+  </div>
+  <div class="col-lg-4">
+    <div class="card"><div class="card-header bg-white fw-semibold"><i class="bi bi-question-circle"></i> Aide à la rédaction</div>
+      <div class="card-body doc-help-body">{% include "bps/_document_help.html" %}</div></div>
+  </div>
+</div>
+{% endblock %}

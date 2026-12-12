@@ -264,6 +264,7 @@ def create_business_plan(client: Client, name: str, user=None, copy_from: Busine
             nv = BPValue(bp=bp, sheet=v.sheet, cell=v.cell, num_value=v.num_value, text_value=v.text_value)
             db.session.add(nv)
         bp.structure_json = copy_from.structure_json
+        bp.document_md = copy_from.document_md
     db.session.flush()
     audit("bp.create", bp, {"nom": bp.name, "version": bp.version, "copie_de": copy_from.id if copy_from else None},
           company_id=client.company_id)
@@ -991,3 +992,59 @@ def added_row_info(bp: BusinessPlan, model: TemplateModel, sheet: str) -> dict:
                     "note": t.get(str(cols.get("note"))) if cols.get("note") else None,
                     "has_unit": bool(cols.get("unit")), "has_note": bool(cols.get("note"))}
     return out
+
+
+# ---------------------------------------------------------------------------
+# Document rédigé du business plan (aperçu, exports PDF et Word)
+# ---------------------------------------------------------------------------
+def document_text(bp: BusinessPlan) -> str:
+    """Texte du document : celui du business plan, sinon celui de son modèle, sinon un plan type."""
+    from .presets import STARTER_DOCUMENT
+
+    return bp.document_md or bp.template.document_md or STARTER_DOCUMENT
+
+
+def _document_inputs(bp: BusinessPlan):
+    model, values, overrides = compute(bp)
+
+    def evaluate(extra: dict) -> dict:  # scénarios : surcharges du scénario par-dessus les saisies
+        return model.evaluate({**overrides, **extra})
+
+    return values, placeholder_context(bp), evaluate
+
+
+def render_document(bp: BusinessPlan, fmt: str = "html", text: str | None = None, screen: bool = True):
+    """Rend le document du business plan : ``html`` (aperçu), ``pdf`` ou ``docx`` (octets).
+
+    Les tableaux, graphiques et valeurs sont recalculés à partir des données actuelles du business plan.
+    """
+    from . import document
+
+    text = document_text(bp) if text is None else text
+    values, ctx, evaluate = _document_inputs(bp)
+    if fmt == "pdf":
+        return document.to_pdf(text, values, ctx, status=bp.status, evaluate=evaluate)
+    if fmt == "docx":
+        return document.to_docx(text, values, ctx, evaluate=evaluate)
+    return document.to_html(text, values, ctx, screen=screen, evaluate=evaluate)
+
+
+def document_check(bp: BusinessPlan, text: str) -> list[str]:
+    """Références introuvables ou invalides du document (affichées dans l'éditeur)."""
+    from . import document
+    from .document.html import render_html
+
+    values, ctx, evaluate = _document_inputs(bp)
+    doc, r = document.build(text, values, ctx, evaluate)
+    render_html(doc, r)
+    return list(dict.fromkeys(r.errors))
+
+
+def template_document_html(template: BPTemplate, text: str) -> str:
+    """Aperçu du document d'un modèle, avec les valeurs par défaut du modèle."""
+    from . import document
+
+    model = template_model(template)
+    ctx = {"client.nom": "Client", "bp.nom": template.name, "domaine": template.domain.name,
+           "devise": template.currency_code, "date": date.today().strftime("%d/%m/%Y")}
+    return document.to_html(text, model.evaluate(), ctx, screen=True, evaluate=lambda extra: model.evaluate(extra))

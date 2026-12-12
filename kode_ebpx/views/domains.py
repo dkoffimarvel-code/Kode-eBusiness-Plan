@@ -1,7 +1,7 @@
 import io
 import json
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, send_file, url_for
 
 from .. import presets
 from ..extensions import db
@@ -283,6 +283,7 @@ def duplicate_template(template_id):
                     amount_unit=t.amount_unit, notes=f"Copie de la v{t.version}", is_active=False, revision=0)
     nt.set_file(t.filename, t.file_data)
     nt.config_json = t.config_json
+    nt.document_md = t.document_md
     db.session.add(nt)
     store_definition(nt, model.sheets, model.cells)
     audit("template.duplicate", nt, {"source": t.id, "version": version})
@@ -290,3 +291,30 @@ def duplicate_template(template_id):
     flash(f"Version v{version} créée (inactive). Modifiez-la puis activez-la : les nouveaux business plans l'utiliseront.",
           "success")
     return redirect(url_for("domains.template_form", template_id=nt.id))
+
+
+@bp.route("/modeles/<int:template_id>/document", methods=["GET", "POST"])
+@permission_required("domains.manage")
+def template_document(template_id):
+    """Document rédigé type du modèle : repris par les business plans qui n'ont pas leur propre texte."""
+    t = db.session.get(BPTemplate, template_id) or abort(404)
+    if request.method == "POST":
+        if request.form.get("action") == "vider":
+            t.document_md = None
+        else:
+            t.document_md = (request.form.get("contenu") or "").replace("\r\n", "\n") or None
+        audit("template.document", t, {"version": t.version})
+        db.session.commit()
+        flash("Document du modèle enregistré.", "success")
+        return redirect(url_for("domains.template_document", template_id=t.id))
+    return render_template("domains/template_document.html", t=t,
+                           content=t.document_md or presets.STARTER_DOCUMENT)
+
+
+@bp.route("/modeles/<int:template_id>/document/apercu")
+@permission_required("domains.manage")
+def template_document_preview(template_id):
+    from ..services import template_document_html
+
+    t = db.session.get(BPTemplate, template_id) or abort(404)
+    return Response(template_document_html(t, t.document_md or presets.STARTER_DOCUMENT), mimetype="text/html")

@@ -73,3 +73,11 @@ table.native td.inp.lnk{background:#ebfbee}
 table.native td.inp.lnk input{color:#2b8a3e;font-weight:600}
 table.native .bce-tag{float:left;font-size:.66rem;line-height:1;padding:3px 5px;margin:4px 4px 0 2px;border-radius:8px;background:#2b8a3e;color:#fff;white-space:nowrap}
 table.native .bce-tag.off{background:#adb5bd;text-decoration:line-through}
+
+/* Document rédigé */
+.doc-frame { width: 100%; height: calc(100vh - 230px); min-height: 520px; border: 1px solid #dee2e6; border-radius: .375rem; background: #eef0f3; }
+.doc-toc { max-height: calc(100vh - 230px); overflow: auto; }
+textarea.doc-editor { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; line-height: 1.5; min-height: calc(100vh - 330px); resize: vertical; }
+.doc-help-body { max-height: calc(100vh - 230px); overflow: auto; }
+.doc-help h6 { font-size: .8rem; margin: .8rem 0 .3rem; color: #22325c; }
+.doc-help pre { background: #f6f7fa; padding: .45rem .6rem; border-radius: .25rem; font-size: .74rem; margin-bottom: .4rem; white-space: pre-wrap; }

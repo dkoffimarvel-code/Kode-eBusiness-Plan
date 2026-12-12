@@ -21,6 +21,7 @@
 </div>
 <ul class="nav nav-tabs sheet-tabs mb-2">
   <li class="nav-item"><a class="nav-link {% if active_tab=='overview' %}active{% endif %}" href="{{ url_for('bps.overview', bp_id=b.id) }}"><i class="bi bi-speedometer"></i> Synthèse</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab=='document' %}active{% endif %}" href="{{ url_for('bps.document', bp_id=b.id) }}"><i class="bi bi-file-earmark-richtext"></i> Document</a></li>
   {% for s in model.sheets %}<li class="nav-item"><a class="nav-link {% if active_tab==s.name %}active{% endif %}" href="{{ url_for('bps.sheet', bp_id=b.id, sheet=s.name) }}">{{ s.name }}</a></li>{% endfor %}
   <li class="nav-item"><a class="nav-link {% if active_tab=='changes' %}active{% endif %}" href="{{ url_for('bps.changes', bp_id=b.id) }}"><i class="bi bi-pencil-square"></i> Saisies</a></li>
 </ul>

@@ -99,6 +99,19 @@ toutes les formules du classeur sont réajustées et le total de la section engl
 ligne. Ces lignes sont propres au business plan (reprises dans ses nouvelles versions et dans
 l'export Excel), modifiables et supprimables ; le modèle du domaine n'est pas modifié.
 
+**Document rédigé (PDF et Word)** — l'onglet *Document* d'un business plan présente le plan
+d'affaires rédigé (page de garde, sommaire, chapitres, encadrés, indicateurs, tableaux, graphiques,
+organigramme, analyse SWOT). Les chiffres, tableaux et graphiques sont **liés aux cellules** du
+business plan et se recalculent à chaque modification des données ; des **scénarios** (cours,
+taux de marche, parité…) sont recalculés avec le modèle complet. Le bouton *Rédiger* ouvre
+l'éditeur par chapitre, avec une aide à la syntaxe (`{{=Résultat!E13 ÷1000}}`, `[[tableau …]]`,
+`[[graphique …]]`, `[[scénario …]]`…). Exports **PDF** (mise en page A4, pied de page numéroté,
+filigrane « DRAFT » tant que le plan n'est pas validé) et **Word** (.docx modifiable). Chaque modèle
+porte un document type (*Domaines & modèles › modèle › Document rédigé*), repris par ses business
+plans ; un business plan peut ensuite avoir son propre texte, repris par ses nouvelles versions.
+Le PDF est produit avec Microsoft Edge ou Google Chrome (installés sur le poste ou le serveur ;
+chemin forcé possible par la variable `KODE_NAVIGATEUR`), à défaut avec LibreOffice.
+
 **Export Excel** — classeur généré depuis la base, avec ses formules et mises en forme (Excel
 recalcule à l'ouverture), ou version « valeurs figées » ; page de garde avec l'identité du client
 et les indicateurs clés, convertis dans la devise choisie.
@@ -111,6 +124,7 @@ kode_ebpx/
   engine/workbook.py   lecture d'un modèle, recalcul, export
   models.py            schéma de la base (SQLAlchemy)
   services.py          règles métier (création client → BP, saisies, KPI, export)
+  document/            document rédigé : langage, valeurs liées, HTML, PDF, Word, graphiques
   presets.py           domaines prédéfinis (caoutchouc, générique)
   seed.py              initialisation (devises, rôles, admin, société, domaines)
   views/               écrans (auth, sociétés, utilisateurs, domaines, clients, BP)

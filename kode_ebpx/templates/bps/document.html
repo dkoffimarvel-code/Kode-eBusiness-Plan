@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Document – {{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab='document' %}{% include "bps/_header.html" %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+  <div class="me-auto small text-muted">
+    Plan d'affaires rédigé : les tableaux, graphiques et chiffres sont recalculés à partir des données de ce business plan.
+    {% if not own %}<span class="badge text-bg-light border">Texte du modèle du domaine</span>{% endif %}
+  </div>
+  {% if editable %}<a class="btn btn-outline-primary btn-sm" href="{{ url_for('bps.document_edit', bp_id=b.id, partie=0 if sections else 'tout') }}"><i class="bi bi-pencil"></i> Rédiger</a>{% endif %}
+  {% if can('bp.export') %}
+  <a class="btn btn-danger btn-sm" href="{{ url_for('bps.document_export', bp_id=b.id, fmt='pdf') }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('bps.document_export', bp_id=b.id, fmt='word') }}"><i class="bi bi-file-earmark-word"></i> Word</a>
+  {% endif %}
+</div>
+<div class="row g-2">
+  <div class="col-lg-2 d-none d-lg-block">
+    <div class="list-group list-group-flush small doc-toc">
+      {% for t, _ in sections %}<a class="list-group-item list-group-item-action py-1" href="{% if editable %}{{ url_for('bps.document_edit', bp_id=b.id, partie=loop.index0) }}{% else %}#{% endif %}">{{ t }}</a>{% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-10">
+    <iframe class="doc-frame" src="{{ url_for('bps.document_preview', bp_id=b.id) }}" title="Aperçu du document"></iframe>
+  </div>
+</div>
+{% endblock %}

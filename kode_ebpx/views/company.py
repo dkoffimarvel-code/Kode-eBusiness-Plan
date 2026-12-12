@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from ..extensions import db
@@ -94,7 +94,35 @@ def settings():
         "company/settings.html", c=c, currencies=_currencies(),
         domains=Domain.query.filter_by(active=True).order_by(Domain.name).all(),
         rates=sorted(c.rates, key=lambda r: (r.from_currency.code, r.to_currency.code, r.valid_from), reverse=False),
+        bce=_bce_info(),
     )
+
+
+def _bce_info():
+    from .. import ecb
+
+    day, rates = ecb.last_publication()
+    main = ["USD", "GBP", "CNY", "JPY", "CHF"]
+    return {"date": day, "rates": sorted([r for r in rates if r.quote in main], key=lambda r: main.index(r.quote)),
+            "count": len(rates), "fetched_at": max((r.fetched_at for r in rates), default=None),
+            "state": ecb.state, "minutes": current_app.config.get("ECB_SYNC_MINUTES")}
+
+
+@bp.route("/parametres/bce", methods=["POST"])
+@permission_required("company.settings")
+def sync_ecb():
+    from ..ecb import ECBError, sync
+
+    try:
+        day, n = sync()
+    except ECBError as e:
+        flash(str(e), "danger")
+    else:
+        audit("bce.sync", None, {"date": day.isoformat(), "taux": n})
+        db.session.commit()
+        flash(f"Taux de référence BCE du {day:%d/%m/%Y} récupérés"
+              + (f" ({n} nouveau(x))." if n else " : déjà à jour."), "success")
+    return redirect(url_for("company.settings") + "#bce")
 
 
 @bp.route("/parametres/taux", methods=["POST"])

@@ -7,7 +7,7 @@ from flask_login import current_user
 from ..extensions import db
 from ..models import BP_STATUSES, BusinessPlan, Client, Currency
 from ..services import (ROW_KINDS, BusinessError, add_row, audit, chart_data, compute, create_business_plan,
-                        delete_row, edit_row, export_bp, kpis, save_inputs, sheet_grid, sheet_view)
+                        delete_row, edit_row, export_bp, freeze_market_links, kpis, save_inputs, sheet_grid, sheet_view)
 from . import check_company, permission_required
 
 bp = Blueprint("bps", __name__)
@@ -208,7 +208,10 @@ def bp_status(bp_id):
         abort(403)
     old = b.status
     b.status = new
-    audit("bp.status", b, {"de": old, "vers": new})
+    frozen = 0
+    if new in ("valide", "archive") and old not in ("valide", "archive"):
+        frozen = freeze_market_links(b)  # le taux BCE du jour de la validation est conservé
+    audit("bp.status", b, {"de": old, "vers": new, "taux_figes": frozen})
     db.session.commit()
     flash(f"Statut : {b.status_label}.", "success")
     return redirect(url_for("bps.overview", bp_id=b.id))

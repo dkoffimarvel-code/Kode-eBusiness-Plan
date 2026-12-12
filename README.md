@@ -80,6 +80,17 @@ avec en-têtes de colonnes, champs de saisie, lignes de total, commentaires (mas
 `1,5`, `15 %`) et recalcul instantané par le moteur de formules intégré. Sur le modèle caoutchouc, les 2 703 formules
 recalculées par l'ERP sont identiques aux valeurs calculées par Excel (test automatique).
 
+**Parité EUR/USD liée à la BCE** — la cellule *Parité EUR/USD* de l'onglet Hypothèses (modèle
+caoutchouc) suit le taux de référence publié par la Banque centrale européenne. L'ERP interroge la
+BCE toutes les 30 minutes (`KODE_BCE_MINUTES` dans `config.env`) ; la BCE publiant un taux par jour
+ouvré vers 16 h (heure de Francfort), chaque nouvelle publication est reprise par tous les business
+plans dès leur prochain affichage. La cellule porte la mention « BCE jj/mm » ; une saisie manuelle
+l'emporte (vider la cellule rétablit le lien) et un business plan validé conserve le taux du jour
+de sa validation. Le bloc « Taux de référence de la BCE » (Paramétrage › Société & devises) affiche
+la dernière publication et permet une actualisation immédiate (aussi : `flask --app kode_ebpx sync-bce`).
+D'autres cellules peuvent être liées via le paramètre `market_links` d'un modèle, par ex.
+`{"ref": "Hypothèses!C10", "source": "BCE", "pair": "EUR/USD", "inverse": true}`.
+
 **Lignes et champs ajoutés** — dans un onglet du business plan (par exemple *Dimensionnement*),
 le bouton « Ajouter une ligne / un champ » (ou le **+** au survol d'une ligne) insère une ligne
 sous la ligne choisie : *ligne calculée* (les formules de la ligne de référence sont recopiées, ex.

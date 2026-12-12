@@ -84,6 +84,23 @@ def create_app(config_object=Config):
         loaded = init_database()
         click.echo("Base initialisée." + (f" Modèles chargés : {', '.join(loaded)}" if loaded else ""))
 
+    @app.cli.command("sync-bce")
+    def sync_bce_cmd():
+        """Récupère les derniers taux de référence publiés par la BCE."""
+        from .ecb import ECBError, sync
+
+        try:
+            day, n = sync()
+        except ECBError as e:
+            raise click.ClickException(str(e)) from None
+        click.echo(f"Taux BCE du {day:%d/%m/%Y} : {n} taux nouveau(x) ou modifié(s).")
+
+    @app.before_request
+    def _start_bce_sync():
+        from .ecb import start_background_sync
+
+        start_background_sync(app)
+
     @app.cli.command("reset-admin")
     @click.option("--username", default=None)
     @click.option("--password", default=None)

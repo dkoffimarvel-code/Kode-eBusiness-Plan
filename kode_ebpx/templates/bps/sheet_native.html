@@ -45,10 +45,10 @@
       {% for c in row.cells %}
         {% if c.empty %}<td {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}></td>
         {% elif c.input and editable %}
-        <td class="inp {% if c.critical %}crit{% endif %} {% if c.overridden %}ovr{% elif c.formula %}fx{% endif %}" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}
-            title="{{ c.addr }}{% if c.formula %} — formule du modèle : {{ c.formula }}{% if c.overridden %} (vider pour la rétablir){% endif %}{% endif %}{% if c.critical %} — hypothèse critique à valider{% endif %}"><input name="c_{{ c.addr }}" value="{{ c.raw }}" autocomplete="off" inputmode="decimal"></td>
+        <td class="inp {% if c.critical %}crit{% endif %} {% if c.overridden %}ovr{% elif c.linked %}lnk{% elif c.formula %}fx{% endif %}" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}
+            title="{{ c.addr }}{% if c.linked %} — {{ c.linked.label }} : 1 EUR = {{ c.linked.rate|fmt('0.0000') }} {{ c.linked.pair[-3:] }} au {{ c.linked.date|d }}{% if c.overridden %} (valeur saisie : videz la cellule pour revenir au taux BCE){% else %}, mis à jour automatiquement{% endif %}{% elif c.formula %} — formule du modèle : {{ c.formula }}{% if c.overridden %} (vider pour la rétablir){% endif %}{% endif %}{% if c.critical %} — hypothèse critique à valider{% endif %}">{% if c.linked %}<span class="bce-tag {% if c.overridden %}off{% endif %}">BCE {{ c.linked.date.strftime('%d/%m') }}</span>{% endif %}<input name="c_{{ c.addr }}" value="{{ c.raw }}" autocomplete="off" inputmode="decimal"></td>
         {% else %}
-        <td class="{% if c.numeric %}num{% else %}wraptxt{% endif %} {% if c.error %}err{% endif %} {% if c.input %}inp-ro{% endif %} {% if c.critical %}crit{% endif %} {% if c.bold %}fw-semibold{% endif %}" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %} title="{{ c.addr }}{% if c.formula %} = {{ c.formula }}{% endif %}">{{ c.text }}</td>
+        <td class="{% if c.numeric %}num{% else %}wraptxt{% endif %} {% if c.error %}err{% endif %} {% if c.input %}inp-ro{% endif %} {% if c.critical %}crit{% endif %} {% if c.bold %}fw-semibold{% endif %}" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %} title="{{ c.addr }}{% if c.linked %} — {{ c.linked.label }} au {{ c.linked.date|d }}{% elif c.formula %} = {{ c.formula }}{% endif %}">{% if c.linked %}<span class="bce-tag {% if c.overridden %}off{% endif %}">BCE {{ c.linked.date.strftime('%d/%m') }}</span>{% endif %}{{ c.text }}</td>
         {% endif %}
       {% endfor %}
     </tr>

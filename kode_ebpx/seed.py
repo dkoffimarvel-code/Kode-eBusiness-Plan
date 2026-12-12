@@ -89,7 +89,25 @@ def seed_domains():
             add_template(dom, p["template_name"], p["file"], path.read_bytes(), p["config"],
                          p["currency_code"], p["amount_unit"])
             loaded.append(dom.name)
+    _link_eurusd(dom)
     return loaded
+
+
+def _link_eurusd(dom):
+    """Bases existantes : relie la parité EUR/USD des modèles caoutchouc au taux BCE."""
+    from .services import template_model
+
+    for t in dom.templates:
+        cfg = t.config
+        if "market_links" in cfg:
+            continue  # déjà paramétré (ou délié volontairement : liste vide)
+        try:
+            cell = template_model(t).cells.get(("Hypothèses", "A10"))
+        except Exception:
+            continue
+        if cell is not None and isinstance(cell.value, str) and "EUR/USD" in cell.value:
+            cfg["market_links"] = [presets.MARKET_LINK_EURUSD]
+            t.config = cfg
 
 
 def upgrade_schema():

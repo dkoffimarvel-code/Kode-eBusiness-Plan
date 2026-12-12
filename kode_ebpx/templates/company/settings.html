@@ -32,4 +32,19 @@
     <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Ajouter</button></div>
   </form>
 </div>
+
+<div class="card mt-3" id="bce">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-bank"></i> Taux de référence de la BCE <span class="text-muted small fw-normal">— liés aux business plans (parité EUR/USD de l'onglet Hypothèses)</span></span>
+    <form method="post" action="{{ url_for('company.sync_ecb') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Actualiser maintenant</button></form>
+  </div>
+  <div class="card-body small">
+    {% if bce.date %}
+    <div class="mb-2">Dernière publication : <strong>{{ bce.date|d }}</strong> ({{ bce.count }} devises){% if bce.fetched_at %} · récupérée le {{ bce.fetched_at|dt }} (UTC){% endif %}</div>
+    <div class="d-flex flex-wrap gap-2 mb-2">{% for r in bce.rates %}<span class="badge text-bg-light border fs-6 fw-normal">1 EUR = <strong>{{ r.rate|fmt('0.0000') }}</strong> {{ r.quote }}</span>{% endfor %}</div>
+    {% else %}<div class="mb-2 text-warning">Aucun taux BCE récupéré pour l'instant : les business plans utilisent la valeur du modèle.</div>{% endif %}
+    <div class="text-muted">La BCE publie un taux par jour ouvré, vers 16 h (heure de Francfort). {% if bce.minutes %}L'ERP l'interroge automatiquement toutes les {{ bce.minutes|int }} minutes{% else %}L'actualisation automatique est désactivée (KODE_BCE_MINUTES=0){% endif %} ; chaque nouveau taux est repris par les business plans dès leur prochain affichage. Un business plan validé conserve le taux du jour de sa validation.
+    {% if bce.state.last_error %}<div class="text-danger mt-1">Dernière tentative en échec : {{ bce.state.last_error }}</div>{% endif %}</div>
+  </div>
+</div>
 {% endblock %}

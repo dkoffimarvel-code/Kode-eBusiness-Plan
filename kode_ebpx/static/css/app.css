@@ -68,3 +68,8 @@ table.native tr:hover .row-tools,table.native tr.added-row .row-tools{opacity:1}
 table.native tr.added-row td.lbl{border-left:3px solid #4dabf7}
 table.native tr.new-row td{animation:newrow 2.5s ease-out}
 @keyframes newrow{from{background:#d0ebff}to{}}
+/* Cellule liée au taux de référence BCE */
+table.native td.inp.lnk{background:#ebfbee}
+table.native td.inp.lnk input{color:#2b8a3e;font-weight:600}
+table.native .bce-tag{float:left;font-size:.66rem;line-height:1;padding:3px 5px;margin:4px 4px 0 2px;border-radius:8px;background:#2b8a3e;color:#fff;white-space:nowrap}
+table.native .bce-tag.off{background:#adb5bd;text-decoration:line-through}

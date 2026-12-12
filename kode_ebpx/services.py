@@ -12,9 +12,11 @@ from flask_login import current_user
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from .engine.formula import XLError, expand_range, split_ref
-from .engine.workbook import TemplateModel, fill_placeholders, format_value, load_model
+from .engine.workbook import (CellInfo, SheetInfo, TemplateModel, fill_placeholders, format_value, load_model,
+                              parse_xlsx)
 from .extensions import db
-from .models import utcnow, AuditLog, BPTemplate, BPValue, BusinessPlan, Client, Company, Currency, Domain
+from .models import (AuditLog, BPTemplate, BPValue, BusinessPlan, Client, Company, Currency, Domain, TemplateCell,
+                     TemplateSheet, utcnow)
 
 
 class BusinessError(Exception):
@@ -46,28 +48,102 @@ def audit(action: str, obj=None, details: str | dict | None = None, company_id=N
 # Modèles
 # ---------------------------------------------------------------------------
 def template_model(template: BPTemplate) -> TemplateModel:
-    return load_model(template.cache_key, template.file_data)
+    """Modèle de calcul construit à partir de la définition stockée en base."""
+    return load_model(template.cache_key, lambda: load_definition(template))
 
 
-def validate_template_file(data: bytes) -> TemplateModel:
+def validate_template_file(data: bytes):
     try:
-        model = TemplateModel(data)
+        sheets, cells = parse_xlsx(data)
     except Exception as e:  # fichier illisible
         raise BusinessError(f"Le fichier n'est pas un classeur Excel valide ({e}).") from e
-    if not model.sheets:
+    if not sheets:
         raise BusinessError("Le classeur ne contient aucune feuille.")
-    return model
+    return sheets, cells
+
+
+def _style(c: CellInfo) -> str:
+    st = {k: getattr(c, k) for k in ("bold", "italic", "font_color", "fill", "align", "indent", "wrap") if getattr(c, k)}
+    return json.dumps(st, separators=(",", ":"))
+
+
+def store_definition(template: BPTemplate, sheets, cells):
+    """Enregistre en base les onglets, lignes et cellules d'un modèle."""
+    db.session.flush()
+    for old in list(template.sheets):
+        db.session.delete(old)
+    db.session.flush()
+    by_sheet = {}
+    for pos, info in enumerate(sheets):
+        ts = TemplateSheet(
+            template=template, position=pos, name=info.name, kind=info.kind, max_row=info.max_row,
+            max_col=info.max_col,
+            layout_json=json.dumps({"col_widths": info.col_widths, "merged": info.merged,
+                                    "hidden_cols": sorted(info.hidden_cols), "hidden_rows": sorted(info.hidden_rows),
+                                    "freeze": info.freeze}),
+        )
+        ts.roles = info.roles
+        db.session.add(ts)
+        by_sheet[info.name] = ts
+    db.session.flush()
+    rows = []
+    for (sheet, addr), c in cells.items():
+        v = c.value
+        rows.append({
+            "sheet_id": by_sheet[sheet].id, "addr": addr, "row": c.row, "col": c.col,
+            "num_value": float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None,
+            "text_value": v if isinstance(v, str) else (("VRAI" if v else "FAUX") if isinstance(v, bool) else None),
+            "formula": c.formula, "number_format": c.number_format or "General", "is_input": bool(c.is_input),
+            "critical": bool(c.critical), "style_json": _style(c),
+        })
+    for i in range(0, len(rows), 1000):
+        db.session.execute(db.insert(TemplateCell), rows[i:i + 1000])
+    template.revision = (template.revision or 0) + 1
+
+
+def load_definition(template: BPTemplate) -> TemplateModel:
+    if not template.sheets:  # modèle importé avant le stockage en base
+        sheets, cells = parse_xlsx(template.file_data)
+        store_definition(template, sheets, cells)
+        db.session.commit()
+    sheets, cells = [], {}
+    ids = {}
+    for ts in template.sheets:
+        lay = ts.layout
+        info = SheetInfo(ts.name, ts.max_row, ts.max_col, col_widths=lay.get("col_widths", {}),
+                         merged=[tuple(m) for m in lay.get("merged", [])], hidden_cols=set(lay.get("hidden_cols", [])),
+                         hidden_rows=set(lay.get("hidden_rows", [])), freeze=lay.get("freeze"), roles=ts.roles,
+                         kind=ts.kind)
+        sheets.append(info)
+        ids[ts.id] = ts.name
+    q = db.session.execute(
+        db.select(TemplateCell.sheet_id, TemplateCell.addr, TemplateCell.row, TemplateCell.col, TemplateCell.num_value,
+                  TemplateCell.text_value, TemplateCell.formula, TemplateCell.number_format, TemplateCell.is_input,
+                  TemplateCell.critical, TemplateCell.style_json).where(TemplateCell.sheet_id.in_(list(ids)))
+    )
+    for sid, addr, row, col, num, text, formula, fmt, is_input, critical, style in q:
+        name = ids[sid]
+        v = num if num is not None else text
+        if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+            v = int(v)
+        c = CellInfo(name, addr, row, col, value=None if formula else v, formula=formula,
+                     number_format=fmt or "General", is_input=is_input, critical=critical)
+        for k, val in json.loads(style or "{}").items():
+            setattr(c, k, val)
+        cells[(name, addr)] = c
+    return TemplateModel(sheets, cells)
 
 
 def add_template(domain: Domain, name: str, filename: str, data: bytes, config: dict | None = None,
                  currency_code="XOF", amount_unit=1000, activate=True, notes=None) -> BPTemplate:
-    validate_template_file(data)
+    sheets, cells = validate_template_file(data)
     version = max([t.version for t in domain.templates] or [0]) + 1
     tpl = BPTemplate(domain=domain, name=name, version=version, currency_code=currency_code,
-                     amount_unit=amount_unit, notes=notes, is_active=False)
+                     amount_unit=amount_unit, notes=notes, is_active=False, revision=0)
     tpl.set_file(filename, data)
     tpl.config = config or {}
     db.session.add(tpl)
+    store_definition(tpl, sheets, cells)
     if activate:
         for t in domain.templates:
             t.is_active = False
@@ -413,13 +489,9 @@ def _raw_text0(v, number_format="General"):
 def export_bp(bp: BusinessPlan, mode: str = "formules", display_currency: str | None = None) -> bytes:
     model, values, overrides = compute(bp)
     ctx = placeholder_context(bp)
-    text_cells = bp.template.config.get("text_cells", {})
-    data = model.export(overrides, ctx, values if mode == "valeurs" else None)
+    data = model.export(overrides, ctx, values if mode == "valeurs" else None,
+                        text_cells=bp.template.config.get("text_cells", {}))
     wb = openpyxl.load_workbook(io.BytesIO(data))
-    for ref, text in text_cells.items():
-        sheet, addr = split_ref(ref, "")
-        if sheet in wb.sheetnames:
-            wb[sheet][addr].value = fill_placeholders(text, ctx)
     if bp.client.company.export_include_cover:
         _add_cover(wb, bp, values, display_currency, formulas=(mode != "valeurs"))
     wb.calculation.fullCalcOnLoad = True
@@ -524,3 +596,148 @@ DEFAULT_CURRENCIES = [
 
 def currency(code: str) -> Currency | None:
     return Currency.query.filter_by(code=code).first()
+
+
+# ---------------------------------------------------------------------------
+# Écran natif d'un onglet : sections, lignes, saisies
+# ---------------------------------------------------------------------------
+def _notes_cols(model: TemplateModel, sheet: str) -> set:
+    cache = model.__dict__.setdefault("_notes_cache", {})
+    if sheet not in cache:
+        from .engine.workbook import note_columns
+
+        cache[sheet] = note_columns(model, sheet)
+    return cache[sheet]
+
+
+def sheet_view(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: dict, sheet_name: str):
+    """Structure d'affichage « métier » d'un onglet : titre, sections, tableaux."""
+    info = model.sheet(sheet_name)
+    if info is None:
+        return None
+    ctx = placeholder_context(bp)
+    text_cells = bp.template.config.get("text_cells", {})
+    notes = _notes_cols(model, sheet_name)
+    by_row: dict = {}
+    for (s, addr), c in model.cells.items():
+        if s == sheet_name:
+            by_row.setdefault(c.row, {})[c.col] = c
+    merges = {}
+    covered = set()
+    for (r1, c1, r2, c2) in info.merged:
+        merges[(r1, c1)] = (r2, c2)
+        for r in range(r1, r2 + 1):
+            for cc in range(c1, c2 + 1):
+                if (r, cc) != (r1, c1):
+                    covered.add((r, cc))
+
+    def text_of(c):
+        if c is None:
+            return None
+        v = values.get((sheet_name, c.addr))
+        lab = text_cells.get(f"{sheet_name}!{c.addr}")
+        if lab:
+            v = lab
+        if isinstance(v, str) and "{{" in v:
+            v = fill_placeholders(v, ctx)
+        return v
+
+    view = {"name": sheet_name, "title": None, "subtitle": None, "blocks": [], "kind": info.kind}
+    block = None
+    for r in sorted(by_row):
+        if r in info.hidden_rows:
+            continue
+        role = info.roles.get(r, "ligne")
+        cells = by_row[r]
+        first = min((c for c in cells.values() if c.value not in (None, "") or c.formula), key=lambda c: c.col,
+                    default=None)
+        if role == "vide" or first is None:
+            continue
+        if role in ("titre", "soustitre") and not view["blocks"] and block is None:
+            view["title" if role == "titre" else "subtitle"] = text_of(first)
+            continue
+        if role == "section":
+            block = {"title": text_of(first), "rows": [], "anchor": f"s{r}"}
+            view["blocks"].append(block)
+            continue
+        if block is None:
+            block = {"title": None, "rows": [], "anchor": f"s{r}"}
+            view["blocks"].append(block)
+        block["rows"].append((r, role))
+
+    last_header: dict = {}
+    for block in view["blocks"]:
+        used = set()
+        for r, role in block["rows"]:
+            for col, c in by_row[r].items():
+                if col == 1 or col in notes or (r, col) in covered:
+                    continue
+                if c.value not in (None, "") or c.formula or c.is_input:
+                    used.add(col)
+        cols = sorted(used)
+        block["ncols"] = len(cols) + 1
+        out_rows = []
+        for r, role in block["rows"]:
+            cells = by_row[r]
+            a = cells.get(1)
+            label = text_of(a) if a is not None and (r, 1) not in covered else None
+            indent = 0
+            if isinstance(label, str):
+                stripped = label.lstrip(" ")
+                indent = (len(label) - len(stripped)) // 3 + (a.indent if a else 0)
+                label = stripped
+            row_notes = [text_of(cells[c]) for c in sorted(notes) if c in cells and text_of(cells[c])]
+            out_cells = []
+            skip_until = 0
+            label_span = 1
+            if a is not None and (r, 1) in merges:
+                r2, c2 = merges[(r, 1)]
+                label_span = 1 + sum(1 for col in cols if col <= c2)
+                skip_until = c2
+            for col in cols:
+                if col <= skip_until:
+                    continue
+                c = cells.get(col)
+                if (r, col) in covered:
+                    continue
+                span = 1
+                if (r, col) in merges:
+                    _, c2 = merges[(r, col)]
+                    span = sum(1 for x in cols if col <= x <= c2)
+                    skip_until = c2
+                if c is None:
+                    out_cells.append({"empty": True, "span": span})
+                    continue
+                v = text_of(c)
+                cell = {
+                    "addr": c.addr, "span": span, "text": format_value(v, c.number_format),
+                    "numeric": isinstance(v, (int, float)) and not isinstance(v, bool),
+                    "error": isinstance(v, XLError), "input": c.is_input, "critical": c.critical,
+                    "overridden": (sheet_name, c.addr) in overrides, "formula": c.formula,
+                    "bold": c.bold, "wrap": isinstance(v, str) and len(v) > 40,
+                }
+                if c.is_input:
+                    raw = overrides.get((sheet_name, c.addr), v)
+                    cell["raw"] = "" if raw is None or isinstance(raw, XLError) else _raw_text(raw, c.number_format)
+                out_cells.append(cell)
+            has_input = any(x.get("input") for x in out_cells)
+            out_rows.append({"row": r, "role": role, "label": label if label not in (None, "") else "",
+                             "label_span": label_span, "indent": min(indent, 4),
+                             "bold": bool(a and a.bold), "cells": out_cells, "notes": row_notes,
+                             "has_input": has_input})
+        # En-tête de colonnes : repris du bloc précédent s'il n'y en a pas dans ce bloc
+        heads = [x for x in out_rows if x["role"] == "entete"]
+        if heads:
+            hr = heads[-1]["row"]
+            last_header = {c.col: text_of(c) for c in by_row[hr].values()
+                           if c.col in cols and isinstance(text_of(c), (str, int, float))}
+        elif cols and out_rows and out_rows[0]["role"] in ("ligne", "total"):
+            known = [col for col in cols if last_header.get(col) not in (None, "")]
+            if len(known) >= max(2, int(0.6 * len(cols))):
+                out_rows.insert(0, {"row": 0, "role": "entete", "label": "", "label_span": 1, "indent": 0,
+                                    "bold": True, "notes": [], "has_input": False,
+                                    "cells": [{"text": format_value(last_header.get(col)), "span": 1, "empty": False}
+                                              for col in cols]})
+        block["rows"] = out_rows
+        block["has_input"] = any(r["has_input"] for r in out_rows)
+    return view

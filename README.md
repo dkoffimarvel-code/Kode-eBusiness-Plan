@@ -68,12 +68,19 @@ client. Un client peut avoir plusieurs business plans et plusieurs versions (cop
 existante ou nouveau départ du modèle), avec statuts Brouillon / En revue / Validé / Archivé
 (un business plan validé est verrouillé). Comparaison des indicateurs entre versions.
 
-**Saisie et calcul** — chaque onglet du modèle est affiché comme dans Excel ; les hypothèses se
-saisissent dans la grille (format français accepté : `2 300`, `1,5`, `15 %`) et tout est recalculé
-instantanément par le moteur de formules intégré. Sur le modèle caoutchouc, les 2 703 formules
+**Modèle stocké en base** — à l'import, le classeur est converti en onglets, lignes et cellules
+(libellés, valeurs par défaut, formules, cellules de saisie, mise en forme) enregistrés en base ;
+le fichier Excel n'est plus utilisé ensuite que comme archive. L'éditeur de modèle (*Domaines &
+modèles › Configurer › onglet*) permet de modifier libellés, valeurs, formules, cellules de saisie
+et types de lignes, d'ajouter des cellules, et de dupliquer un modèle en nouvelle version.
+
+**Écrans natifs** — chaque onglet est un écran de l'ERP : titre, navigation par sections, tableaux
+avec en-têtes de colonnes, champs de saisie, lignes de total, commentaires (masquables) et filtre
+« saisies uniquement ». Une « vue tableur » reste disponible. Saisie à la française (`2 300`,
+`1,5`, `15 %`) et recalcul instantané par le moteur de formules intégré. Sur le modèle caoutchouc, les 2 703 formules
 recalculées par l'ERP sont identiques aux valeurs calculées par Excel (test automatique).
 
-**Export Excel** — classeur complet avec ses formules, mises en forme et graphiques (Excel
+**Export Excel** — classeur généré depuis la base, avec ses formules et mises en forme (Excel
 recalcule à l'ouverture), ou version « valeurs figées » ; page de garde avec l'identité du client
 et les indicateurs clés, convertis dans la devise choisie.
 

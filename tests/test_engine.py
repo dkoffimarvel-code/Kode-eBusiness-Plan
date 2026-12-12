@@ -69,7 +69,7 @@ def test_format_value():
 
 
 def test_generic_model_evaluates_without_errors():
-    m = TemplateModel(build_generic_workbook())
+    m = TemplateModel.from_xlsx(build_generic_workbook())
     vals = m.evaluate()
     errors = [k for k in m.formulas if isinstance(vals[k], XLError)]
     assert not errors
@@ -80,7 +80,7 @@ def test_generic_model_evaluates_without_errors():
 @pytest.mark.skipif(not CAOUTCHOUC.is_file(), reason="modèle caoutchouc non présent (fichier confidentiel)")
 def test_caoutchouc_matches_excel():
     """Toutes les formules du modèle recalculées par l'ERP = valeurs calculées par Excel."""
-    m = TemplateModel(CAOUTCHOUC.read_bytes())
+    m = TemplateModel.from_xlsx(CAOUTCHOUC.read_bytes())
     vals = m.evaluate()
     cached = openpyxl.load_workbook(CAOUTCHOUC, data_only=True)
     bad = []

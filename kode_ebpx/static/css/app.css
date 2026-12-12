@@ -37,3 +37,27 @@ tr.hidden-row{display:none}
 .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1f3864,#2e5597)}
 .badge-brouillon{background:#98a2b3}.badge-en_revue{background:#f79009}.badge-valide{background:#12b76a}.badge-archive{background:#475467}
 pre.json{font-size:.78rem}
+/* Écrans natifs des onglets */
+.native-block .section-title{background:var(--kode);color:#fff;font-weight:600;font-size:.86rem;letter-spacing:.02em}
+table.native{font-size:.84rem}
+table.native td,table.native th{vertical-align:middle;border-color:#eef0f4}
+table.native tr.hdr th{background:#f2f4f7;color:#344054;font-weight:600;font-size:.78rem;white-space:nowrap}
+table.native td.lbl{min-width:280px;max-width:520px}
+table.native td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.native td.wraptxt{white-space:normal;min-width:120px}
+table.native tr.total td{background:#faf6ee;font-weight:600}
+table.native td.err{color:#b42318}
+table.native td.inp{padding:1px 2px;background:#f5f8ff;min-width:96px}
+table.native td.inp input{width:100%;border:1px solid transparent;border-radius:4px;background:transparent;text-align:right;padding:2px 6px;color:#0000ff;font-variant-numeric:tabular-nums}
+table.native td.inp input:hover{border-color:#c7d2fe}
+table.native td.inp input:focus{outline:none;border-color:#2e5597;background:#fff}
+table.native td.inp.crit,table.native td.crit{background:#fffbd6}
+table.native td.inp.ovr input{font-weight:700;background:#e8f0ff}
+table.native td.inp.dirty input{background:#fff1c2}
+table.native td.inp.fx input{color:#3b5bdb;font-style:italic}
+table.native td.inp-ro{color:#0000ff}
+table.native .note{font-size:.74rem;color:#667085;font-weight:400;white-space:normal;margin-top:1px}
+.hide-notes .note{display:none}
+.only-inputs .native-block:not(.has-input){display:none}
+.only-inputs tr.no-input:not(.hdr){display:none}
+.sticky-save{position:sticky;bottom:0;background:rgba(244,246,250,.95);padding:.5rem 0;text-align:right;border-top:1px solid #e3e7ef}

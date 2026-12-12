@@ -69,65 +69,179 @@ class SheetInfo:
     merged: list = field(default_factory=list)  # (min_row, min_col, max_row, max_col)
     hidden_cols: set = field(default_factory=set)
     hidden_rows: set = field(default_factory=set)
+    freeze: str | None = None
+    roles: dict = field(default_factory=dict)  # n° de ligne -> rôle (voir ROW_ROLES)
+    kind: str = "calcul"  # texte | saisie | calcul
+
+
+ROW_ROLES = {
+    "titre": "Titre de l'onglet",
+    "soustitre": "Sous-titre",
+    "section": "Titre de section",
+    "entete": "En-tête de colonnes",
+    "ligne": "Ligne de données",
+    "total": "Total / résultat clé",
+    "texte": "Texte / commentaire",
+    "vide": "Ligne vide",
+}
+
+
+def _cell_from_openpyxl(sheet_name, c) -> CellInfo:
+    ci = CellInfo(sheet_name, c.coordinate, c.row, c.column)
+    v = c.value
+    if isinstance(v, str) and v.startswith("="):
+        ci.formula = v
+    elif v is not None and not isinstance(v, (str, int, float, bool)) and hasattr(v, "text"):  # ArrayFormula
+        ci.formula = getattr(v, "text", None)
+    elif v is not None and not isinstance(v, (str, int, float, bool)):
+        ci.value = str(v)  # dates : conservées en texte
+    else:
+        ci.value = v
+    ci.number_format = c.number_format or "General"
+    f = c.font
+    if f is not None:
+        ci.bold = bool(f.b)
+        ci.italic = bool(f.i)
+        ci.font_color = _rgb(f.color)
+    fill = _rgb(c.fill.fgColor) if c.fill is not None and c.fill.fill_type else None
+    ci.fill = fill if fill not in ("00000000",) else None
+    if c.alignment is not None:
+        ci.align = c.alignment.horizontal
+        ci.indent = int(c.alignment.indent or 0)
+        ci.wrap = bool(c.alignment.wrap_text)
+    is_num_const = ci.formula is None and isinstance(ci.value, (int, float)) and not isinstance(ci.value, bool)
+    blue = ci.font_color in INPUT_FONT_COLORS
+    ci.is_input = is_num_const or (blue and (ci.formula is not None or (ci.value is not None and not isinstance(ci.value, str))))
+    ci.critical = ci.fill in HIGHLIGHT_FILLS
+    return ci
+
+
+def parse_xlsx(data: bytes) -> tuple[list[SheetInfo], dict]:
+    """Lit un classeur Excel et renvoie sa définition (onglets, cellules)."""
+    wb = openpyxl.load_workbook(io.BytesIO(data), data_only=False)
+    sheets, cells = [], {}
+    for ws in wb.worksheets:
+        info = SheetInfo(ws.title, ws.max_row, ws.max_column)
+        for key, dim in ws.column_dimensions.items():
+            if dim.width:
+                info.col_widths[key] = dim.width
+            if dim.hidden:
+                info.hidden_cols.add(key)
+        for r, dim in ws.row_dimensions.items():
+            if dim.hidden:
+                info.hidden_rows.add(r)
+        for mr in ws.merged_cells.ranges:
+            info.merged.append((mr.min_row, mr.min_col, mr.max_row, mr.max_col))
+        info.freeze = ws.freeze_panes if isinstance(ws.freeze_panes, str) else None
+        sheets.append(info)
+        for row in ws.iter_rows():
+            for c in row:
+                has_fill = c.has_style and c.fill is not None and c.fill.fill_type and _rgb(c.fill.fgColor) not in (None, "00000000")
+                if c.value is None and not has_fill:
+                    continue
+                cells[(ws.title, c.coordinate)] = _cell_from_openpyxl(ws.title, c)
+    model = TemplateModel(sheets, cells)
+    for info in sheets:
+        info.roles = classify_rows(model, info.name)
+        info.kind = classify_sheet(model, info.name)
+    return sheets, cells
+
+
+def _is_num_cell(c: CellInfo) -> bool:
+    return c.formula is not None or (isinstance(c.value, (int, float)) and not isinstance(c.value, bool))
+
+
+def note_columns(model: "TemplateModel", sheet: str) -> set[int]:
+    """Colonnes de commentaires : uniquement du texte (et assez long) sur la feuille."""
+    texts, nums = defaultdict(int), defaultdict(int)
+    for c in model.cells.values():
+        if c.sheet != sheet or c.col == 1:
+            continue
+        if _is_num_cell(c):
+            nums[c.col] += 1
+        elif isinstance(c.value, str) and len(c.value) > 25:
+            texts[c.col] += 1
+    return {col for col, n in texts.items() if nums.get(col, 0) == 0 and n >= 2}
+
+
+def classify_rows(model: "TemplateModel", sheet: str) -> dict:
+    """Détermine le rôle de chaque ligne d'un onglet (heuristique, modifiable ensuite)."""
+    by_row = defaultdict(list)
+    for c in model.cells.values():
+        if c.sheet == sheet:
+            by_row[c.row].append(c)
+    notes = note_columns(model, sheet)
+    roles = {}
+    first_text_seen = 0
+    for r in sorted(by_row):
+        cs = sorted(by_row[r], key=lambda c: c.col)
+        valued = [c for c in cs if c.value not in (None, "") or c.formula]
+        if not valued:
+            roles[r] = "vide"
+            continue
+        main = [c for c in valued if c.col not in notes]
+        nums = [c for c in main if _is_num_cell(c)]
+        dark = any(c.fill and c.fill not in HIGHLIGHT_FILLS and c.fill not in ("FFF2E6D0",) and
+                   c.font_color in ("FFFFFFFF",) for c in cs) or any(
+            c.fill and c.fill.startswith("FF") and _dark(c.fill) for c in cs)
+        a = next((c for c in main if c.col == 1), None)
+        others_text = [c for c in main if c.col > 1 and isinstance(c.value, str)]
+        if dark and not nums:
+            roles[r] = "entete" if others_text else "section"
+            continue
+        if not nums:
+            if not others_text and a is not None and first_text_seen < 2 and r <= 3:
+                roles[r] = "titre" if first_text_seen == 0 else "soustitre"
+                first_text_seen += 1
+            elif others_text and a is None:
+                roles[r] = "entete"
+            elif others_text and all(len(c.value) <= 20 for c in others_text) and len(others_text) >= 2:
+                roles[r] = "entete"
+            else:
+                roles[r] = "texte"
+            continue
+        is_total = (a is not None and (a.bold or (isinstance(a.value, str) and a.value.strip().startswith("▸")))) or any(
+            c.fill == "FFF2E6D0" for c in nums)
+        roles[r] = "total" if is_total else "ligne"
+    return roles
+
+
+def _dark(rgb: str) -> bool:
+    try:
+        r, g, b = int(rgb[2:4], 16), int(rgb[4:6], 16), int(rgb[6:8], 16)
+    except ValueError:
+        return False
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 110
+
+
+def classify_sheet(model: "TemplateModel", sheet: str) -> str:
+    cs = [c for c in model.cells.values() if c.sheet == sheet]
+    if not any(_is_num_cell(c) for c in cs):
+        return "texte"
+    n_in = sum(1 for c in cs if c.is_input)
+    n_f = sum(1 for c in cs if c.formula)
+    return "saisie" if n_in >= n_f else "calcul"
 
 
 class TemplateModel:
-    """Représentation en mémoire d'un classeur modèle."""
+    """Modèle de business plan en mémoire : onglets + cellules (valeurs, formules, styles)."""
 
-    def __init__(self, data: bytes):
-        self.data = data
-        wb = openpyxl.load_workbook(io.BytesIO(data), data_only=False)
-        self.sheets: list[SheetInfo] = []
-        self.cells: dict[tuple[str, str], CellInfo] = {}
-        self.formulas: dict[tuple[str, str], CompiledFormula] = {}
-        for ws in wb.worksheets:
-            info = SheetInfo(ws.title, ws.max_row, ws.max_column)
-            for key, dim in ws.column_dimensions.items():
-                if dim.width:
-                    info.col_widths[key] = dim.width
-                if dim.hidden:
-                    info.hidden_cols.add(key)
-            for r, dim in ws.row_dimensions.items():
-                if dim.hidden:
-                    info.hidden_rows.add(r)
-            for mr in ws.merged_cells.ranges:
-                info.merged.append((mr.min_row, mr.min_col, mr.max_row, mr.max_col))
-            self.sheets.append(info)
-            for row in ws.iter_rows():
-                for c in row:
-                    has_style = c.has_style and (c.fill is not None and _rgb(c.fill.fgColor) not in (None, "00000000"))
-                    if c.value is None and not has_style:
-                        continue
-                    ci = CellInfo(ws.title, c.coordinate, c.row, c.column)
-                    v = c.value
-                    if isinstance(v, str) and v.startswith("="):
-                        ci.formula = v
-                    elif hasattr(v, "text") and not isinstance(v, str):  # ArrayFormula
-                        ci.formula = getattr(v, "text", None)
-                    else:
-                        ci.value = v
-                    ci.number_format = c.number_format or "General"
-                    f = c.font
-                    if f is not None:
-                        ci.bold = bool(f.b)
-                        ci.italic = bool(f.i)
-                        ci.font_color = _rgb(f.color)
-                    fill = _rgb(c.fill.fgColor) if c.fill is not None and c.fill.fill_type else None
-                    ci.fill = fill if fill not in ("00000000",) else None
-                    if c.alignment is not None:
-                        ci.align = c.alignment.horizontal
-                        ci.indent = int(c.alignment.indent or 0)
-                        ci.wrap = bool(c.alignment.wrap_text)
-                    is_num_const = ci.formula is None and isinstance(v, (int, float)) and not isinstance(v, bool)
-                    blue = ci.font_color in INPUT_FONT_COLORS
-                    ci.is_input = is_num_const or (blue and (ci.formula is not None or (v is not None and not isinstance(v, str))))
-                    ci.critical = ci.fill in HIGHLIGHT_FILLS
-                    self.cells[(ws.title, c.coordinate)] = ci
-                    if ci.formula:
-                        self.formulas[(ws.title, c.coordinate)] = compile_formula(ci.formula, ws.title)
+    def __init__(self, sheets, cells=None):
+        if isinstance(sheets, (bytes, bytearray)):  # compatibilité : classeur Excel brut
+            sheets, cells = parse_xlsx(bytes(sheets))
+        self.sheets: list[SheetInfo] = list(sheets)
+        self.cells: dict[tuple[str, str], CellInfo] = dict(cells or {})
+        self.formulas: dict[tuple[str, str], CompiledFormula] = {
+            k: compile_formula(c.formula, c.sheet) for k, c in self.cells.items() if c.formula
+        }
         self.sheet_names = [s.name for s in self.sheets]
         self._order_cache: dict[frozenset, tuple[list, set]] = {}
         self._lock = threading.Lock()
+
+    @classmethod
+    def from_xlsx(cls, data: bytes) -> "TemplateModel":
+        sheets, cells = parse_xlsx(data)
+        return cls(sheets, cells)
 
     # ------------------------------------------------------------------
     def sheet(self, name: str) -> SheetInfo | None:
@@ -210,26 +324,71 @@ class TemplateModel:
         return values
 
     # ------------------------------------------------------------------
-    def export(self, overrides: dict, context: dict | None = None, values: dict | None = None) -> bytes:
-        """Classeur Excel du business plan.
+    def export(self, overrides: dict, context: dict | None = None, values: dict | None = None,
+               text_cells: dict | None = None) -> bytes:
+        """Génère le classeur Excel du business plan à partir de la définition.
 
-        ``values`` fourni => export « valeurs figées » (formules remplacées
-        par leur résultat) ; sinon les formules sont conservées et Excel
-        recalcule à l'ouverture.
+        ``values`` fourni => « valeurs figées » ; sinon les formules sont écrites
+        et Excel recalcule à l'ouverture.
         """
-        wb = openpyxl.load_workbook(io.BytesIO(self.data))
-        for (sheet, addr), v in overrides.items():
-            if sheet in wb.sheetnames:
-                wb[sheet][addr].value = v
-        for ws in wb.worksheets:
-            for row in ws.iter_rows():
-                for c in row:
-                    v = c.value
-                    if values is not None and isinstance(v, str) and v.startswith("="):
-                        r = values.get((ws.title, c.coordinate))
-                        c.value = r.code if isinstance(r, XLError) else r
-                    elif isinstance(v, str) and "{{" in v and context:
-                        c.value = fill_placeholders(v, context)
+        from openpyxl.styles import Alignment, Font, PatternFill
+
+        wb = openpyxl.Workbook()
+        wb.remove(wb.active)
+        text_cells = text_cells or {}
+        styles: dict = {}
+        for info in self.sheets:
+            ws = wb.create_sheet(info.name[:31])
+            for col, w in info.col_widths.items():
+                ws.column_dimensions[col].width = w
+                if col in info.hidden_cols:
+                    ws.column_dimensions[col].hidden = True
+            for r in info.hidden_rows:
+                ws.row_dimensions[r].hidden = True
+            for (r1, c1, r2, c2) in info.merged:
+                ws.merge_cells(start_row=r1, start_column=c1, end_row=r2, end_column=c2)
+            if info.freeze:
+                ws.freeze_panes = info.freeze
+        for (sheet, addr), c in self.cells.items():
+            ws = wb[sheet[:31]]
+            cell = ws[addr]
+            if type(cell).__name__ == "MergedCell":
+                continue
+            key = (sheet, addr)
+            if key in overrides:
+                v = overrides[key]
+            elif c.formula:
+                if values is not None:
+                    r = values.get(key)
+                    v = r.code if isinstance(r, XLError) else r
+                else:
+                    v = c.formula
+            else:
+                v = c.value
+            label = text_cells.get(f"{sheet}!{addr}")
+            if label:
+                v = label
+            if isinstance(v, str) and "{{" in v and context:
+                v = fill_placeholders(v, context)
+            cell.value = v
+            sk = (c.bold, c.italic, c.font_color, c.fill, c.align, c.indent, c.wrap)
+            st = styles.get(sk)
+            if st is None:
+                st = (
+                    Font(bold=c.bold, italic=c.italic, color=c.font_color) if (c.bold or c.italic or c.font_color) else None,
+                    PatternFill("solid", fgColor=c.fill) if c.fill else None,
+                    Alignment(horizontal=c.align, indent=c.indent, wrap_text=c.wrap or None, vertical="center")
+                    if (c.align or c.indent or c.wrap) else None,
+                )
+                styles[sk] = st
+            if st[0] is not None:
+                cell.font = st[0]
+            if st[1] is not None:
+                cell.fill = st[1]
+            if st[2] is not None:
+                cell.alignment = st[2]
+            if c.number_format and c.number_format != "General":
+                cell.number_format = c.number_format
         wb.calculation.fullCalcOnLoad = True
         out = io.BytesIO()
         wb.save(out)
@@ -250,11 +409,12 @@ _CACHE: dict = {}
 _CACHE_LOCK = threading.Lock()
 
 
-def load_model(key, data: bytes) -> TemplateModel:
+def load_model(key, loader) -> TemplateModel:
+    """Modèle en cache ; ``loader()`` construit le TemplateModel si absent."""
     with _CACHE_LOCK:
         m = _CACHE.get(key)
         if m is None:
-            m = TemplateModel(data)
+            m = loader()
             if len(_CACHE) > 16:
                 _CACHE.clear()
             _CACHE[key] = m
@@ -329,6 +489,10 @@ def col_letter(i: int) -> str:
 
 __all__ = [
     "TemplateModel",
+    "parse_xlsx",
+    "classify_rows",
+    "note_columns",
+    "ROW_ROLES",
     "CellInfo",
     "SheetInfo",
     "XLError",

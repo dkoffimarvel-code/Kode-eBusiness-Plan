@@ -16,6 +16,7 @@
         </form></div></div>
     {% endif %}
     {% if can('bp.edit') %}<a class="btn btn-outline-primary" href="{{ url_for('bps.bp_new', client_id=b.client_id, source=b.id) }}"><i class="bi bi-files"></i> Nouvelle version</a>{% endif %}
+    {% if can('bp.delete') %}{% from "bps/_macros.html" import delete_bp %}{{ delete_bp(b, next=url_for('clients.client_view', client_id=b.client_id)) }}{% endif %}
   </div>
 </div>
 <ul class="nav nav-tabs sheet-tabs mb-2">

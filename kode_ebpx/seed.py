@@ -92,11 +92,35 @@ def seed_domains():
     return loaded
 
 
+def upgrade_schema():
+    """Mises à niveau légères d'une base existante (colonnes ajoutées entre versions)."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(db.engine)
+    if "bp_template" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("bp_template")}
+        if "revision" not in cols:
+            db.session.execute(text("ALTER TABLE bp_template ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"))
+            db.session.commit()
+
+
+def convert_templates():
+    """Convertit en onglets/cellules stockés en base les modèles importés sous forme de fichier."""
+    from .models import BPTemplate
+    from .services import load_definition
+
+    for t in BPTemplate.query.all():
+        if not t.sheets:
+            load_definition(t)
+
+
 def init_database():
     db.create_all()
+    upgrade_schema()
     seed_reference_data()
     seed_admin()
     seed_company()
     loaded = seed_domains()
     db.session.commit()
+    convert_templates()
     return loaded

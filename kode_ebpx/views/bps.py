@@ -178,11 +178,16 @@ def bp_status(bp_id):
 @permission_required("bp.delete")
 def bp_delete(bp_id):
     b = _get(bp_id)
-    cid = b.client_id
+    cid, name, version = b.client_id, b.name, b.version
+    for child in BusinessPlan.query.filter_by(parent_id=b.id).all():
+        child.parent_id = None  # les versions dérivées sont conservées
     audit("bp.delete", b, {"nom": b.name, "version": b.version})
     db.session.delete(b)
     db.session.commit()
-    flash("Business plan supprimé.", "success")
+    flash(f"Business plan « {name} » v{version} supprimé.", "success")
+    nxt = request.form.get("next", "")
+    if nxt.startswith("/") and not nxt.startswith("//") and f"/bp/{bp_id}" not in nxt:
+        return redirect(nxt)
     return redirect(url_for("clients.client_view", client_id=cid))
 
 

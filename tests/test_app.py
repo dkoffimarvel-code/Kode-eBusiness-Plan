@@ -160,3 +160,30 @@ def test_caoutchouc_domain(admin):
     r = admin.get(f"/bp/{bp.id}/export")
     wb = openpyxl.load_workbook(io.BytesIO(r.data))
     assert len(wb.sheetnames) == 15
+
+
+def test_delete_business_plan(admin):
+    _create_client(admin)
+    bp = BusinessPlan.query.one()
+    admin.post(f"/bp/{bp.id}/feuille/Hypothèses", data={"c_C6": "2"})
+    admin.post(f"/clients/{bp.client_id}/bp/nouveau", data={"name": "Scénario 2", "copy_from": bp.id})
+    v2 = BusinessPlan.query.filter_by(name="Scénario 2").one()
+    page = admin.get(f"/clients/{bp.client_id}").get_data(as_text=True)
+    assert f'action="/bp/{bp.id}/supprimer"' in page
+    r = admin.post(f"/bp/{bp.id}/supprimer", data={"next": "/business-plans"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/business-plans")
+    assert db.session.get(BusinessPlan, bp.id) is None
+    db.session.refresh(v2)
+    assert v2.parent_id is None and v2.overrides()[("Hypothèses", "C6")] == 2
+
+
+def test_delete_requires_permission(admin):
+    _create_client(admin)
+    bp = BusinessPlan.query.one()
+    analyste = Role.query.filter_by(name="Analyste financier").one()
+    kode = Company.query.filter_by(code="KODE").one()
+    admin.post("/utilisateurs/nouveau", data={"username": "ana", "password": "secret12", f"role_{kode.id}": analyste.id})
+    admin.get("/deconnexion")
+    login(admin, "ana", "secret12")
+    assert "/supprimer" not in admin.get(f"/bp/{bp.id}").get_data(as_text=True)
+    assert admin.post(f"/bp/{bp.id}/supprimer").status_code == 403

@@ -1,0 +1,7 @@
+{% macro delete_bp(b, form_id=None, label=True, next=None) -%}
+<form method="post" action="{{ url_for('bps.bp_delete', bp_id=b.id) }}" {% if form_id %}id="{{ form_id }}"{% endif %} class="d-inline"
+  onsubmit="return confirm('Supprimer définitivement le business plan « {{ b.name|e }} » v{{ b.version }} ({{ b.status_label }}) et toutes ses saisies ?')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next or request.path }}">
+  {% if not form_id %}<button class="btn {{ 'btn-outline-danger' if label else 'btn-sm btn-outline-danger' }}" title="Supprimer ce business plan"><i class="bi bi-trash"></i>{% if label %} Supprimer{% endif %}</button>{% endif %}
+</form>
+{%- endmacro %}

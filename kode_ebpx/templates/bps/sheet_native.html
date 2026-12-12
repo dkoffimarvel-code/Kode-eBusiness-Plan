@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% block title %}{{ sheet_name }} – {{ b.name }}{% endblock %}
+{% block content %}
+{% set active_tab=sheet_name %}{% include "bps/_header.html" %}
+<form method="post" id="sheet-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+  <div>
+    {% if view.title %}<h5 class="mb-0" style="color:var(--kode)">{{ view.title }}</h5>{% endif %}
+    {% if view.subtitle %}<div class="text-muted small">{{ view.subtitle }}</div>{% endif %}
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" id="show-notes" checked><label class="form-check-label" for="show-notes">Commentaires</label></div>
+    {% if view.blocks|selectattr('has_input')|list %}<div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" id="only-inputs"><label class="form-check-label" for="only-inputs">Saisies uniquement</label></div>{% endif %}
+    <a class="small" href="{{ url_for('bps.sheet', bp_id=b.id, sheet=sheet_name, vue='grille') }}"><i class="bi bi-grid-3x3"></i> Vue tableur</a>
+    <span id="dirty-count" class="small text-warning fw-semibold"></span>
+    {% if editable %}<button class="btn btn-primary btn-sm"><i class="bi bi-calculator"></i> Enregistrer et recalculer</button>{% elif b.is_locked %}<span class="badge text-bg-secondary"><i class="bi bi-lock"></i> Verrouillé ({{ b.status_label }})</span>{% endif %}
+  </div>
+</div>
+{% set titled = view.blocks|selectattr('title')|list %}
+{% if titled|length > 2 %}
+<div class="section-nav mb-3">{% for blk in titled %}<a href="#{{ blk.anchor }}" class="badge rounded-pill text-bg-light border text-decoration-none me-1 mb-1">{{ blk.title|truncate(48, True, '…') }}</a>{% endfor %}</div>
+{% endif %}
+<div class="native-sheet {% if not editable %}readonly{% endif %}">
+{% for blk in view.blocks %}
+<div class="card mb-3 native-block {% if blk.has_input %}has-input{% endif %}" id="{{ blk.anchor }}">
+  {% if blk.title %}<div class="card-header section-title">{{ blk.title }}</div>{% endif %}
+  <div class="table-responsive"><table class="table table-sm mb-0 native">
+  <tbody>
+  {% for row in blk.rows %}
+    {% if row.role == 'entete' %}
+    <tr class="hdr"><th colspan="{{ row.label_span }}">{{ row.label }}</th>{% for c in row.cells %}<th class="text-end" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}>{{ c.text if not c.empty else '' }}</th>{% endfor %}</tr>
+    {% elif row.role == 'texte' and not row.cells|rejectattr('empty')|selectattr('numeric')|list %}
+    <tr class="txt {% if not row.has_input %}no-input{% endif %}"><td colspan="{{ row.label_span }}" class="{% if row.cells %}fw-semibold{% endif %}" style="padding-left:{{ 8 + row.indent*14 }}px">{{ row.label }}{% if row.notes %}<div class="note">{{ row.notes|join(' · ') }}</div>{% endif %}</td>
+      {% for c in row.cells %}<td {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %} class="wraptxt">{{ c.text if not c.empty else '' }}</td>{% endfor %}</tr>
+    {% else %}
+    <tr class="{{ row.role }} {% if not row.has_input %}no-input{% endif %}">
+      <td colspan="{{ row.label_span }}" class="lbl {% if row.bold or row.role=='total' %}fw-semibold{% endif %}" style="padding-left:{{ 8 + row.indent*14 }}px">{{ row.label }}{% if row.notes %}<div class="note">{{ row.notes|join(' · ') }}</div>{% endif %}</td>
+      {% for c in row.cells %}
+        {% if c.empty %}<td {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}></td>
+        {% elif c.input and editable %}
+        <td class="inp {% if c.critical %}crit{% endif %} {% if c.overridden %}ovr{% elif c.formula %}fx{% endif %}" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}
+            title="{{ c.addr }}{% if c.formula %} — formule du modèle : {{ c.formula }}{% if c.overridden %} (vider pour la rétablir){% endif %}{% endif %}{% if c.critical %} — hypothèse critique à valider{% endif %}"><input name="c_{{ c.addr }}" value="{{ c.raw }}" autocomplete="off" inputmode="decimal"></td>
+        {% else %}
+        <td class="{% if c.numeric %}num{% else %}wraptxt{% endif %} {% if c.error %}err{% endif %} {% if c.input %}inp-ro{% endif %} {% if c.critical %}crit{% endif %} {% if c.bold %}fw-semibold{% endif %}" {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %} title="{{ c.addr }}{% if c.formula %} = {{ c.formula }}{% endif %}">{{ c.text }}</td>
+        {% endif %}
+      {% endfor %}
+    </tr>
+    {% endif %}
+  {% endfor %}
+  </tbody></table></div>
+</div>
+{% endfor %}
+</div>
+{% if editable and view.blocks|selectattr('has_input')|list %}<div class="sticky-save"><span class="small text-muted me-2">Saisie à la française : « 2 300 », « 1,5 », « 15 % ». Cellule en italique = report de l'année précédente.</span><button class="btn btn-primary btn-sm"><i class="bi bi-calculator"></i> Enregistrer et recalculer</button></div>{% endif %}
+</form>
+{% if editable %}<form method="post" action="{{ url_for('bps.reset_sheet', bp_id=b.id, sheet=sheet_name) }}" class="mt-2" onsubmit="return confirm('Rétablir toutes les valeurs du modèle sur cet onglet ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-link text-danger p-0">Rétablir les valeurs du modèle sur cet onglet</button></form>{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/sheet.js') }}"></script>
+<script>
+document.getElementById('show-notes').addEventListener('change',e=>document.querySelector('.native-sheet').classList.toggle('hide-notes',!e.target.checked));
+const oi=document.getElementById('only-inputs'); if(oi) oi.addEventListener('change',e=>document.querySelector('.native-sheet').classList.toggle('only-inputs',e.target.checked));
+</script>{% endblock %}

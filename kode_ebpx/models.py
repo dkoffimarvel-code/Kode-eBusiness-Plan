@@ -279,9 +279,12 @@ class BPTemplate(TimestampMixin, db.Model):
     name = db.Column(db.String(150), nullable=False)
     version = db.Column(db.Integer, nullable=False, default=1)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    # Classeur d'origine, conservé pour archive : le modèle de référence est en base
+    # (onglets, lignes, cellules) et peut être modifié dans l'ERP.
     filename = db.Column(db.String(255), nullable=False)
     file_data = db.Column(db.LargeBinary, nullable=False)
     file_hash = db.Column(db.String(64), nullable=False)
+    revision = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     currency_code = db.Column(db.String(3), nullable=False, default="XOF")
     amount_unit = db.Column(db.Integer, nullable=False, default=1000)
     notes = db.Column(db.Text)
@@ -289,6 +292,8 @@ class BPTemplate(TimestampMixin, db.Model):
     config_json = db.Column(db.Text, nullable=False, default="{}")
 
     domain = db.relationship("Domain", back_populates="templates")
+    sheets = db.relationship("TemplateSheet", back_populates="template", cascade="all, delete-orphan",
+                             order_by="TemplateSheet.position", passive_deletes=True)
 
     @property
     def config(self) -> dict:
@@ -308,10 +313,63 @@ class BPTemplate(TimestampMixin, db.Model):
 
     @property
     def cache_key(self):
-        return (self.id, self.file_hash)
+        return (self.id, self.revision)
 
     def __str__(self):
         return f"{self.name} (v{self.version})"
+
+
+class TemplateSheet(db.Model):
+    """Onglet d'un modèle de business plan."""
+
+    __tablename__ = "template_sheet"
+    __table_args__ = (db.UniqueConstraint("template_id", "name"),)
+    id = db.Column(db.Integer, primary_key=True)
+    template_id = db.Column(db.Integer, db.ForeignKey("bp_template.id", ondelete="CASCADE"), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    name = db.Column(db.String(100), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default="calcul")  # texte | saisie | calcul
+    description = db.Column(db.Text)
+    max_row = db.Column(db.Integer, nullable=False, default=1)
+    max_col = db.Column(db.Integer, nullable=False, default=1)
+    layout_json = db.Column(db.Text, nullable=False, default="{}")  # largeurs, fusions, volets figés
+    roles_json = db.Column(db.Text, nullable=False, default="{}")  # n° de ligne -> rôle
+
+    template = db.relationship("BPTemplate", back_populates="sheets")
+    cells = db.relationship("TemplateCell", back_populates="sheet", cascade="all, delete-orphan", passive_deletes=True)
+
+    @property
+    def layout(self) -> dict:
+        return json.loads(self.layout_json or "{}")
+
+    @property
+    def roles(self) -> dict:
+        return {int(k): v for k, v in json.loads(self.roles_json or "{}").items()}
+
+    @roles.setter
+    def roles(self, value: dict):
+        self.roles_json = json.dumps({str(k): v for k, v in sorted(value.items())})
+
+
+class TemplateCell(db.Model):
+    """Cellule d'un onglet de modèle : libellé, valeur par défaut ou formule, présentation."""
+
+    __tablename__ = "template_cell"
+    __table_args__ = (db.UniqueConstraint("sheet_id", "addr"),)
+    id = db.Column(db.Integer, primary_key=True)
+    sheet_id = db.Column(db.Integer, db.ForeignKey("template_sheet.id", ondelete="CASCADE"), nullable=False, index=True)
+    addr = db.Column(db.String(12), nullable=False)
+    row = db.Column(db.Integer, nullable=False)
+    col = db.Column(db.Integer, nullable=False)
+    num_value = db.Column(db.Float)
+    text_value = db.Column(db.Text)
+    formula = db.Column(db.Text)
+    number_format = db.Column(db.String(80), nullable=False, default="General")
+    is_input = db.Column(db.Boolean, nullable=False, default=False)
+    critical = db.Column(db.Boolean, nullable=False, default=False)
+    style_json = db.Column(db.Text, nullable=False, default="{}")  # gras, italique, couleurs, alignement
+
+    sheet = db.relationship("TemplateSheet", back_populates="cells")
 
 
 # ---------------------------------------------------------------------------

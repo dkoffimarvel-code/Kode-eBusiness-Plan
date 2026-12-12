@@ -161,3 +161,132 @@ def delete_template(template_id):
 def _stats(model):
     return [(s.name, sum(1 for k in model.formulas if k[0] == s.name), len(model.input_cells(s.name)))
             for s in model.sheets]
+
+
+# ---------------------------------------------------------------------------
+# Éditeur du modèle : onglets, lignes, cellules
+# ---------------------------------------------------------------------------
+def _formula_ok(text: str, sheet: str) -> str | None:
+    """Renvoie un message d'erreur si la formule ne peut pas être analysée."""
+    from ..engine.formula import _Parser
+
+    try:
+        _Parser(text, sheet).parse()
+    except Exception:
+        return f"Formule invalide : {text}"
+    return None
+
+
+@bp.route("/modeles/<int:template_id>/onglets/<path:sheet>", methods=["GET", "POST"])
+@permission_required("domains.manage")
+def template_sheet(template_id, sheet):
+    from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
+
+    from ..engine.workbook import ROW_ROLES
+    from ..models import TemplateCell, TemplateSheet
+    from ..services import parse_input
+
+    t = db.session.get(BPTemplate, template_id) or abort(404)
+    ts = TemplateSheet.query.filter_by(template_id=t.id, name=sheet).first() or abort(404)
+    if request.method == "POST":
+        f = request.form
+        errors, changed = [], 0
+        roles = ts.roles
+        for k, v in f.items():
+            if k.startswith("role_"):
+                r = int(k[5:])
+                if v in ROW_ROLES and roles.get(r) != v:
+                    roles[r] = v
+                    changed += 1
+        ts.roles = roles
+        if f.get("kind") in ("texte", "saisie", "calcul"):
+            ts.kind = f["kind"]
+        cells = {c.addr: c for c in ts.cells}
+        submitted = {k[2:]: v for k, v in f.items() if k.startswith("v_")}
+        toggles = {k[4:]: v == "1" for k, v in f.items() if k.startswith("tog_")}
+        new_addr = f.get("new_addr", "").strip().upper()
+        if new_addr:
+            submitted[new_addr] = f.get("new_value", "")
+            toggles[new_addr] = bool(f.get("new_input"))
+        for addr in sorted(set(submitted) | set(toggles)):
+            try:
+                col_letter, row = coordinate_from_string(addr)
+            except ValueError:
+                errors.append(f"Adresse invalide : {addr}")
+                continue
+            c = cells.get(addr)
+            if c is None:
+                if submitted.get(addr, "").strip() == "":
+                    continue
+                c = TemplateCell(sheet=ts, addr=addr, row=row, col=column_index_from_string(col_letter),
+                                 number_format="General", style_json="{}", is_input=False, critical=False)
+                db.session.add(c)
+                cells[addr] = c
+            if addr in submitted:
+                raw = submitted[addr].strip()
+                if raw.startswith("="):
+                    err = _formula_ok(raw, ts.name)
+                    if err:
+                        errors.append(f"{addr} : {err}")
+                        continue
+                    c.formula, c.num_value, c.text_value = raw, None, None
+                else:
+                    val = parse_input(raw)
+                    c.formula = None
+                    if isinstance(val, (int, float)) and not (c.text_value is not None and c.num_value is None
+                                                               and raw == c.text_value):
+                        c.num_value, c.text_value = float(val), None
+                    else:
+                        c.num_value, c.text_value = None, (raw or None)
+                changed += 1
+            if addr in toggles:
+                c.is_input = toggles[addr] and (c.formula is not None or c.num_value is not None)
+                changed += 1
+            if c.row > ts.max_row:
+                ts.max_row = c.row
+            if c.col > ts.max_col:
+                ts.max_col = c.col
+        if errors:
+            db.session.rollback()
+            for e in errors[:10]:
+                flash(e, "danger")
+            return redirect(request.url)
+        if changed:
+            t.revision = (t.revision or 0) + 1
+            audit("template.edit", t, {"onglet": ts.name, "modifications": changed})
+        db.session.commit()
+        flash(f"{changed} modification(s) enregistrée(s) — elles s'appliquent aux business plans qui utilisent ce modèle."
+              if changed else "Aucune modification.", "success" if changed else "info")
+        return redirect(request.url)
+    # Affichage : une ligne par n° de ligne, cellules triées
+    by_row = {}
+    for c in sorted(ts.cells, key=lambda c: (c.row, c.col)):
+        if c.formula is None and c.num_value is None and not c.text_value:
+            continue  # cellule de mise en forme seule
+        by_row.setdefault(c.row, []).append(c)
+    roles = ts.roles
+    usage = BusinessPlan.query.filter_by(template_id=t.id).count()
+    return render_template("domains/template_sheet.html", t=t, ts=ts, by_row=by_row, roles=roles,
+                           role_labels=ROW_ROLES, usage=usage)
+
+
+@bp.route("/modeles/<int:template_id>/dupliquer", methods=["POST"])
+@permission_required("domains.manage")
+def duplicate_template(template_id):
+    """Crée une nouvelle version du modèle (copie de sa définition) pour la modifier sans toucher l'existant."""
+    from ..services import store_definition, template_model
+
+    t = db.session.get(BPTemplate, template_id) or abort(404)
+    model = template_model(t)
+    version = max(x.version for x in t.domain.templates) + 1
+    nt = BPTemplate(domain=t.domain, name=t.name, version=version, currency_code=t.currency_code,
+                    amount_unit=t.amount_unit, notes=f"Copie de la v{t.version}", is_active=False, revision=0)
+    nt.set_file(t.filename, t.file_data)
+    nt.config_json = t.config_json
+    db.session.add(nt)
+    store_definition(nt, model.sheets, model.cells)
+    audit("template.duplicate", nt, {"source": t.id, "version": version})
+    db.session.commit()
+    flash(f"Version v{version} créée (inactive). Modifiez-la puis activez-la : les nouveaux business plans l'utiliseront.",
+          "success")
+    return redirect(url_for("domains.template_form", template_id=nt.id))

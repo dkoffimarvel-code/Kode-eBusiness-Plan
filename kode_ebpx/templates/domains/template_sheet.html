@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}{{ ts.name }} – modèle{% endblock %}
+{% block content %}
+<div class="small text-muted"><a href="{{ url_for('domains.domain_form', domain_id=t.domain_id) }}">{{ t.domain.name }}</a> › <a href="{{ url_for('domains.template_form', template_id=t.id) }}">{{ t.name }} v{{ t.version }}</a></div>
+<h4>Structure de l'onglet « {{ ts.name }} »</h4>
+<ul class="nav nav-tabs sheet-tabs mb-2">{% for s in t.sheets %}<li class="nav-item"><a class="nav-link {% if s.id==ts.id %}active{% endif %}" href="{{ url_for('domains.template_sheet', template_id=t.id, sheet=s.name) }}">{{ s.name }}</a></li>{% endfor %}</ul>
+{% if usage %}<div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle"></i> {{ usage }} business plan(s) utilisent ce modèle : vos modifications s'y appliqueront immédiatement (hors valeurs déjà saisies dans chaque business plan). Pour travailler sans impact, <a href="{{ url_for('domains.template_form', template_id=t.id) }}">dupliquez le modèle en nouvelle version</a>.</div>{% endif %}
+<form method="post" id="tpl-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="d-flex gap-3 align-items-end mb-2 flex-wrap">
+  <div><label class="form-label small mb-0">Type d'onglet</label><select class="form-select form-select-sm" name="kind">{% for k,l in [('texte','Texte / présentation'),('saisie','Saisie des hypothèses'),('calcul','Calculs et états')] %}<option value="{{ k }}" {% if ts.kind==k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="small text-muted flex-grow-1">Une valeur commençant par <code>=</code> est une formule (syntaxe Excel, ex. <code>=C12*Hypothèses!C6</code>). Cochez « saisie » pour qu'une cellule soit modifiable dans les business plans.</div>
+  <button class="btn btn-primary btn-sm">Enregistrer</button>
+</div>
+<div class="card mb-3"><div class="card-body py-2 row g-2 align-items-end">
+  <div class="col-auto fw-semibold small">Ajouter / remplacer une cellule</div>
+  <div class="col-md-1"><input class="form-control form-control-sm" name="new_addr" placeholder="C42"></div>
+  <div class="col-md-5"><input class="form-control form-control-sm" name="new_value" placeholder="Libellé, valeur ou =formule"></div>
+  <div class="col-auto"><div class="form-check"><input class="form-check-input" type="checkbox" name="new_input" id="ni"><label class="form-check-label small" for="ni">saisie</label></div></div>
+</div></div>
+<div class="sheet-wrap" style="max-height:calc(100vh - 330px)">
+<table class="table table-sm mb-0 tpl-edit">
+<thead><tr><th style="width:50px">Ligne</th><th style="width:170px">Rôle</th><th>Cellules (adresse · contenu · saisie)</th></tr></thead>
+<tbody>
+{% for r, cells in by_row.items() %}
+<tr><td class="text-muted text-end">{{ r }}</td>
+<td><select class="form-select form-select-sm" name="role_{{ r }}">{% for k,l in role_labels.items() %}<option value="{{ k }}" {% if roles.get(r)==k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+<td><div class="d-flex flex-wrap gap-1">
+{% for c in cells %}{% set content = c.formula if c.formula else (c.num_value|string if c.num_value is not none else (c.text_value or '')) %}
+<div class="input-group input-group-sm" style="width:{{ '100%' if c.col==1 or (c.text_value and c.text_value|length > 30) else '215px' }}">
+  <span class="input-group-text {% if c.is_input %}text-primary fw-semibold{% endif %}" style="min-width:44px">{{ c.addr }}</span>
+  <input class="form-control {% if c.formula %}font-monospace{% endif %}" name="v_{{ c.addr }}" value="{{ content[:-2] if content.endswith('.0') and c.num_value is not none else content }}" {% if c.formula %}style="font-size:.75rem"{% endif %}>
+  {% if c.formula or c.num_value is not none %}<span class="input-group-text"><input class="form-check-input mt-0" type="checkbox" data-addr="{{ c.addr }}" title="Cellule de saisie" {% if c.is_input %}checked{% endif %}></span>{% endif %}
+</div>{% endfor %}
+</div></td></tr>
+{% endfor %}
+</tbody></table></div>
+<div class="sticky-save"><button class="btn btn-primary btn-sm">Enregistrer les modifications</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+// N'envoie que ce qui a changé (les onglets volumineux dépassent sinon la limite de champs)
+document.getElementById('tpl-form').addEventListener('submit', e => {
+  const form = e.target;
+  form.querySelectorAll('input[name^="v_"]').forEach(i => { if (i.value === i.defaultValue) i.disabled = true; });
+  form.querySelectorAll('select[name^="role_"]').forEach(s => { const o=[...s.options].find(o=>o.defaultSelected); if (o && o.selected) s.disabled = true; });
+  form.querySelectorAll('input[type=checkbox][data-addr]').forEach(cb => {
+    if (cb.checked !== cb.defaultChecked) { const h=document.createElement('input'); h.type='hidden'; h.name='tog_'+cb.dataset.addr; h.value=cb.checked?'1':'0'; form.appendChild(h); }
+  });
+});
+</script>{% endblock %}

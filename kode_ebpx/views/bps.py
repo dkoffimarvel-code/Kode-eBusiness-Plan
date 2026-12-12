@@ -7,7 +7,7 @@ from flask_login import current_user
 from ..extensions import db
 from ..models import BP_STATUSES, BusinessPlan, Client, Currency
 from ..services import (BusinessError, audit, chart_data, compute, create_business_plan, export_bp, kpis,
-                        save_inputs, sheet_grid)
+                        save_inputs, sheet_grid, sheet_view)
 from . import check_company, permission_required
 
 bp = Blueprint("bps", __name__)
@@ -64,10 +64,16 @@ def sheet(bp_id, sheet):
         except BusinessError as e:
             db.session.rollback()
             flash(str(e), "danger")
-        return redirect(url_for("bps.sheet", bp_id=b.id, sheet=sheet, inputs=request.args.get("inputs")))
+        return redirect(url_for("bps.sheet", bp_id=b.id, sheet=sheet, inputs=request.args.get("inputs"),
+                                vue=request.args.get("vue")))
     model, values, overrides = compute(b)
     if model.sheet(sheet) is None:
         abort(404)
+    editable = "bp.edit" in g.perms and not b.is_locked
+    if request.args.get("vue") != "grille":
+        return render_template("bps/sheet_native.html", b=b, model=model, sheet_name=sheet,
+                               view=sheet_view(b, model, values, overrides, sheet), editable=editable,
+                               currencies=_currencies())
     grid = sheet_grid(b, model, values, overrides, sheet)
     only_inputs = request.args.get("inputs") == "1"
     return render_template("bps/sheet.html", b=b, model=model, grid=grid, sheet_name=sheet, currencies=_currencies(),

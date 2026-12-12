@@ -16,6 +16,7 @@ __version__ = "1.0.0"
 def create_app(config_object=Config):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_object)
+    app.config.setdefault("MAX_FORM_PARTS", 20000)
     os.makedirs(app.instance_path, exist_ok=True)
 
     db.init_app(app)

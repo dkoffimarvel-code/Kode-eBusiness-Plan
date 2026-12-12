@@ -102,6 +102,11 @@ def upgrade_schema():
         if "revision" not in cols:
             db.session.execute(text("ALTER TABLE bp_template ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"))
             db.session.commit()
+    if "business_plan" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("business_plan")}
+        if "structure_json" not in cols:
+            db.session.execute(text("ALTER TABLE business_plan ADD COLUMN structure_json TEXT"))
+            db.session.commit()
 
 
 def convert_templates():

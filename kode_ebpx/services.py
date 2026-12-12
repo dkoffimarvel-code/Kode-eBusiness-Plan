@@ -12,6 +12,7 @@ from flask_login import current_user
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from .engine.formula import XLError, expand_range, split_ref
+from .engine.structure import apply_ops
 from .engine.workbook import (CellInfo, SheetInfo, TemplateModel, fill_placeholders, format_value, load_model,
                               parse_xlsx)
 from .extensions import db
@@ -50,6 +51,52 @@ def audit(action: str, obj=None, details: str | dict | None = None, company_id=N
 def template_model(template: BPTemplate) -> TemplateModel:
     """Modèle de calcul construit à partir de la définition stockée en base."""
     return load_model(template.cache_key, lambda: load_definition(template))
+
+
+def bp_model(bp: BusinessPlan) -> TemplateModel:
+    """Modèle de calcul d'un business plan : celui du modèle, complété des lignes ajoutées."""
+    base = template_model(bp.template)
+    ops = bp.structure
+    if not ops:
+        return base
+    tpl = bp.template
+    return load_model((tpl.cache_key, "bp", bp.structure_json),
+                      lambda: _build_structured(base, ops, tpl.config))
+
+
+def _build_structured(base: TemplateModel, ops: list, config: dict) -> TemplateModel:
+    notes = {op.get("sheet"): _notes_cols(base, op.get("sheet")) for op in ops if base.sheet(op.get("sheet"))}
+    sheets, cells, added, refmap = apply_ops(base.sheets, base.cells, ops, notes_cols=notes)
+    model = TemplateModel(sheets, cells)
+    model.added_rows = added
+    model.bp_config = _shift_config(config, refmap)
+    # les colonnes de commentaires restent celles du modèle
+    model.__dict__["_notes_cache"] = dict(notes)
+    return model
+
+
+def _shift_config(config: dict, refmap) -> dict:
+    cfg = json.loads(json.dumps(config or {}))
+    for k in cfg.get("kpis", []):
+        if k.get("ref"):
+            k["ref"] = refmap(k["ref"])
+    ch = cfg.get("chart")
+    if ch:
+        if ch.get("categories"):
+            ch["categories"] = refmap(ch["categories"])
+        for se in ch.get("series", []):
+            if se.get("range"):
+                se["range"] = refmap(se["range"])
+    if cfg.get("text_cells"):
+        cfg["text_cells"] = {refmap(k): v for k, v in cfg["text_cells"].items()}
+    return cfg
+
+
+def bp_config(bp: BusinessPlan) -> dict:
+    """Paramétrage du modèle (indicateurs, graphique), références ajustées aux lignes ajoutées."""
+    if not bp.structure:
+        return bp.template.config
+    return getattr(bp_model(bp), "bp_config", None) or bp.template.config
 
 
 def validate_template_file(data: bytes):
@@ -213,6 +260,7 @@ def create_business_plan(client: Client, name: str, user=None, copy_from: Busine
         for v in copy_from.values:
             nv = BPValue(bp=bp, sheet=v.sheet, cell=v.cell, num_value=v.num_value, text_value=v.text_value)
             db.session.add(nv)
+        bp.structure_json = copy_from.structure_json
     db.session.flush()
     audit("bp.create", bp, {"nom": bp.name, "version": bp.version, "copie_de": copy_from.id if copy_from else None},
           company_id=client.company_id)
@@ -250,7 +298,7 @@ def save_inputs(bp: BusinessPlan, sheet: str, submitted: dict, user=None) -> int
     """
     if bp.is_locked:
         raise BusinessError("Ce business plan est validé ou archivé : créez une nouvelle version pour le modifier.")
-    model = template_model(bp.template)
+    model = bp_model(bp)
     existing = {(v.sheet, v.cell): v for v in bp.values}
     changed = 0
     for addr, raw in submitted.items():
@@ -315,7 +363,7 @@ def placeholder_context(bp: BusinessPlan) -> dict:
 
 
 def compute(bp: BusinessPlan):
-    model = template_model(bp.template)
+    model = bp_model(bp)
     overrides = bp.overrides()
     return model, model.evaluate(overrides), overrides
 
@@ -336,7 +384,7 @@ def range_values(values: dict, ref: str):
 
 def kpis(bp: BusinessPlan, values: dict, display_currency: str | None = None) -> list[dict]:
     tpl = bp.template
-    cfg = tpl.config
+    cfg = bp_config(bp)
     unit_label = cfg.get("unit_label", "")
     company = bp.client.company
     out = []
@@ -377,7 +425,7 @@ def human_amount(v: float, code: str) -> str:
 
 
 def chart_data(bp: BusinessPlan, values: dict) -> dict | None:
-    cfg = bp.template.config.get("chart")
+    cfg = bp_config(bp).get("chart")
     if not cfg:
         return None
     cats = [str(x) if x is not None else "" for x in range_values(values, cfg.get("categories", ""))]
@@ -395,7 +443,7 @@ def sheet_grid(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
     if info is None:
         return None
     ctx = placeholder_context(bp)
-    text_cells = bp.template.config.get("text_cells", {})
+    text_cells = bp_config(bp).get("text_cells", {})
     covered = {}
     for (r1, c1, r2, c2) in info.merged:
         for r in range(r1, r2 + 1):
@@ -490,7 +538,7 @@ def export_bp(bp: BusinessPlan, mode: str = "formules", display_currency: str | 
     model, values, overrides = compute(bp)
     ctx = placeholder_context(bp)
     data = model.export(overrides, ctx, values if mode == "valeurs" else None,
-                        text_cells=bp.template.config.get("text_cells", {}))
+                        text_cells=bp_config(bp).get("text_cells", {}))
     wb = openpyxl.load_workbook(io.BytesIO(data))
     if bp.client.company.export_include_cover:
         _add_cover(wb, bp, values, display_currency, formulas=(mode != "valeurs"))
@@ -546,7 +594,7 @@ def _add_cover(wb, bp: BusinessPlan, values: dict, display_currency: str | None,
         cell.fill, cell.font = head, white
     r += 1
     rate = company.rate(tpl.currency_code, conv_code) if conv_code else None
-    for k in tpl.config.get("kpis", []):
+    for k in bp_config(bp).get("kpis", []):
         sheet, addr = split_ref(k["ref"], "")
         ws.cell(r, 1, k["label"])
         v = values.get((sheet, addr))
@@ -616,8 +664,9 @@ def sheet_view(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
     if info is None:
         return None
     ctx = placeholder_context(bp)
-    text_cells = bp.template.config.get("text_cells", {})
+    text_cells = bp_config(bp).get("text_cells", {})
     notes = _notes_cols(model, sheet_name)
+    added = added_row_info(bp, model, sheet_name)
     by_row: dict = {}
     for (s, addr), c in model.cells.items():
         if s == sheet_name:
@@ -722,6 +771,7 @@ def sheet_view(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
                 out_cells.append(cell)
             has_input = any(x.get("input") for x in out_cells)
             out_rows.append({"row": r, "role": role, "label": label if label not in (None, "") else "",
+                             "added": added.get(r), "can_add": role == "ligne",
                              "label_span": label_span, "indent": min(indent, 4),
                              "bold": bool(a and a.bold), "cells": out_cells, "notes": row_notes,
                              "has_input": has_input})
@@ -741,3 +791,154 @@ def sheet_view(bp: BusinessPlan, model: TemplateModel, values: dict, overrides: 
         block["rows"] = out_rows
         block["has_input"] = any(r["has_input"] for r in out_rows)
     return view
+
+
+# ---------------------------------------------------------------------------
+# Lignes et champs ajoutés dans un onglet du business plan
+# ---------------------------------------------------------------------------
+ROW_KINDS = {
+    "ligne": "Ligne calculée (formules de la ligne de référence recopiées)",
+    "champ": "Champ de saisie libre (toutes les valeurs saisies)",
+}
+
+
+def _row_cells(model: TemplateModel, sheet: str, row: int) -> dict:
+    return {c.col: c for (s, _), c in model.cells.items() if s == sheet and c.row == row}
+
+
+def row_layout(model: TemplateModel, sheet: str, row: int) -> dict:
+    """Colonnes de texte d'une ligne : libellé, unité, commentaire."""
+    cells = _row_cells(model, sheet, row)
+    notes = _notes_cols(model, sheet)
+    unit = next((col for col in sorted(cells) if col > 1 and col not in notes and isinstance(cells[col].value, str)
+                 and not cells[col].formula), None)
+    note = min(notes) if notes else None
+    return {"label": 1, "unit": unit, "note": note}
+
+
+def _move_values(bp: BusinessPlan, sheet: str, start: int, delta: int, drop_row: int | None = None):
+    """Décale les saisies d'un onglet : lignes >= start de ``delta`` ; supprime ``drop_row``."""
+    moved = []
+    for v in list(bp.values):
+        if v.sheet != sheet:
+            continue
+        m = re.match(r"^([A-Z]+)(\d+)$", v.cell)
+        if not m:
+            continue
+        r = int(m.group(2))
+        if drop_row is not None and r == drop_row:
+            db.session.delete(v)
+        elif r >= start:
+            moved.append((m.group(1), r + delta, v.num_value, v.text_value))
+            db.session.delete(v)
+    db.session.flush()  # libère les adresses avant de recréer les valeurs décalées
+    for col, r, num, text in moved:
+        db.session.add(BPValue(bp=bp, sheet=sheet, cell=f"{col}{r}", num_value=num, text_value=text))
+
+
+def _check_editable(bp: BusinessPlan):
+    if bp.is_locked:
+        raise BusinessError("Ce business plan est validé ou archivé : créez une nouvelle version pour le modifier.")
+
+
+def _texts(layout: dict, model: TemplateModel, sheet: str, after: int, label: str, unit: str | None,
+           note: str | None) -> dict:
+    ref = _row_cells(model, sheet, after).get(1)
+    prefix = ""
+    if ref is not None and isinstance(ref.value, str):
+        prefix = ref.value[: len(ref.value) - len(ref.value.lstrip(" "))]
+    texts = {"1": prefix + label.strip()}
+    if layout.get("unit"):
+        texts[str(layout["unit"])] = (unit or "").strip() or None
+    if layout.get("note"):
+        texts[str(layout["note"])] = (note or "").strip() or None
+    return texts
+
+
+def add_row(bp: BusinessPlan, sheet: str, after: int, label: str, kind: str = "ligne", unit: str | None = None,
+            note: str | None = None, user=None) -> int:
+    """Insère une ligne après la ligne ``after`` de l'onglet ; renvoie son numéro."""
+    _check_editable(bp)
+    model = bp_model(bp)
+    info = model.sheet(sheet)
+    if info is None:
+        raise BusinessError("Onglet introuvable.")
+    if not (label or "").strip():
+        raise BusinessError("Le libellé de la ligne est obligatoire.")
+    if kind not in ROW_KINDS:
+        raise BusinessError("Type de ligne inconnu.")
+    if info.roles.get(after) != "ligne" or not _row_cells(model, sheet, after):
+        raise BusinessError("Une ligne ne peut être ajoutée qu'après une ligne de données.")
+    ops = bp.structure
+    prev = getattr(model, "added_rows", {}).get((sheet, after))
+    prev_op = next((o for o in ops if o.get("op") == "insert" and o.get("id") == prev), None) if prev else None
+    layout = dict(prev_op["cols"]) if prev_op and prev_op.get("cols") else row_layout(model, sheet, after)
+    n = 1 + max([int(o["id"][1:]) for o in ops if str(o.get("id", "")).startswith("l")] or [0])
+    ops.append({"op": "insert", "id": f"l{n}", "sheet": sheet, "after": after, "kind": kind,
+                "cols": layout, "texts": _texts(layout, model, sheet, after, label, unit, note)})
+    bp.structure = ops
+    _move_values(bp, sheet, after + 1, +1)
+    bp.updated_by, bp.updated_at = user, utcnow()
+    audit("bp.row_add", bp, {"feuille": sheet, "apres_ligne": after, "libelle": label.strip(), "type": kind},
+          company_id=bp.client.company_id)
+    return after + 1
+
+
+def _find_row(bp: BusinessPlan, op_id: str):
+    model = bp_model(bp)
+    for (sheet, row), i in getattr(model, "added_rows", {}).items():
+        if i == op_id:
+            return sheet, row
+    raise BusinessError("Cette ligne n'existe plus.")
+
+
+def edit_row(bp: BusinessPlan, op_id: str, label: str, unit: str | None = None, note: str | None = None, user=None):
+    _check_editable(bp)
+    if not (label or "").strip():
+        raise BusinessError("Le libellé de la ligne est obligatoire.")
+    sheet, row = _find_row(bp, op_id)
+    ops = bp.structure
+    op = next(o for o in ops if o.get("id") == op_id and o.get("op") == "insert")
+    old = (op.get("texts") or {}).get("1", "")
+    prefix = old[: len(old) - len(old.lstrip(" "))]
+    cols = op.get("cols") or {"label": 1}
+    op["texts"]["1"] = prefix + label.strip()
+    if cols.get("unit"):
+        op["texts"][str(cols["unit"])] = (unit or "").strip() or None
+    if cols.get("note"):
+        op["texts"][str(cols["note"])] = (note or "").strip() or None
+    bp.structure = ops
+    bp.updated_by, bp.updated_at = user, utcnow()
+    audit("bp.row_edit", bp, {"feuille": sheet, "ligne": row, "libelle": label.strip()},
+          company_id=bp.client.company_id)
+
+
+def delete_row(bp: BusinessPlan, op_id: str, user=None):
+    _check_editable(bp)
+    sheet, row = _find_row(bp, op_id)
+    ops = bp.structure
+    if ops and ops[-1].get("op") == "insert" and ops[-1].get("id") == op_id:
+        ops.pop()  # dernière opération : on l'annule simplement
+    else:
+        ops.append({"op": "delete", "sheet": sheet, "row": row, "id": op_id})
+    bp.structure = ops
+    _move_values(bp, sheet, row + 1, -1, drop_row=row)
+    bp.updated_by, bp.updated_at = user, utcnow()
+    audit("bp.row_delete", bp, {"feuille": sheet, "ligne": row}, company_id=bp.client.company_id)
+
+
+def added_row_info(bp: BusinessPlan, model: TemplateModel, sheet: str) -> dict:
+    """{ligne: {id, label, unit, note, kind}} des lignes ajoutées à l'onglet."""
+    ops = {o.get("id"): o for o in bp.structure if o.get("op") == "insert"}
+    out = {}
+    for (s, row), i in getattr(model, "added_rows", {}).items():
+        if s != sheet or i not in ops:
+            continue
+        op = ops[i]
+        cols = op.get("cols") or {}
+        t = op.get("texts") or {}
+        out[row] = {"id": i, "kind": op.get("kind", "ligne"), "label": (t.get("1") or "").strip(),
+                    "unit": t.get(str(cols.get("unit"))) if cols.get("unit") else None,
+                    "note": t.get(str(cols.get("note"))) if cols.get("note") else None,
+                    "has_unit": bool(cols.get("unit")), "has_note": bool(cols.get("note"))}
+    return out

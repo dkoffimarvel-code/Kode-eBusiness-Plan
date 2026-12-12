@@ -61,3 +61,10 @@ table.native .note{font-size:.74rem;color:#667085;font-weight:400;white-space:no
 .only-inputs .native-block:not(.has-input){display:none}
 .only-inputs tr.no-input:not(.hdr){display:none}
 .sticky-save{position:sticky;bottom:0;background:rgba(244,246,250,.95);padding:.5rem 0;text-align:right;border-top:1px solid #e3e7ef}
+/* Lignes ajoutées dans un onglet */
+table.native td.lbl{position:relative}
+table.native .row-tools{float:right;display:inline-flex;gap:6px;margin-left:8px;opacity:0;transition:opacity .15s}
+table.native tr:hover .row-tools,table.native tr.added-row .row-tools{opacity:1}
+table.native tr.added-row td.lbl{border-left:3px solid #4dabf7}
+table.native tr.new-row td{animation:newrow 2.5s ease-out}
+@keyframes newrow{from{background:#d0ebff}to{}}

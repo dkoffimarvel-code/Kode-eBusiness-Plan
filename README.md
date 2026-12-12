@@ -80,6 +80,14 @@ avec en-têtes de colonnes, champs de saisie, lignes de total, commentaires (mas
 `1,5`, `15 %`) et recalcul instantané par le moteur de formules intégré. Sur le modèle caoutchouc, les 2 703 formules
 recalculées par l'ERP sont identiques aux valeurs calculées par Excel (test automatique).
 
+**Lignes et champs ajoutés** — dans un onglet du business plan (par exemple *Dimensionnement*),
+le bouton « Ajouter une ligne / un champ » (ou le **+** au survol d'une ligne) insère une ligne
+sous la ligne choisie : *ligne calculée* (les formules de la ligne de référence sont recopiées, ex.
+`Quantité × Prix`) ou *champ de saisie libre*. Comme dans Excel, les lignes suivantes descendent,
+toutes les formules du classeur sont réajustées et le total de la section englobe la nouvelle
+ligne. Ces lignes sont propres au business plan (reprises dans ses nouvelles versions et dans
+l'export Excel), modifiables et supprimables ; le modèle du domaine n'est pas modifié.
+
 **Export Excel** — classeur généré depuis la base, avec ses formules et mises en forme (Excel
 recalcule à l'ouverture), ou version « valeurs figées » ; page de garde avec l'identité du client
 et les indicateurs clés, convertis dans la devise choisie.

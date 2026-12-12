@@ -12,6 +12,7 @@
     <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" id="show-notes" checked><label class="form-check-label" for="show-notes">Commentaires</label></div>
     {% if view.blocks|selectattr('has_input')|list %}<div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" id="only-inputs"><label class="form-check-label" for="only-inputs">Saisies uniquement</label></div>{% endif %}
     <a class="small" href="{{ url_for('bps.sheet', bp_id=b.id, sheet=sheet_name, vue='grille') }}"><i class="bi bi-grid-3x3"></i> Vue tableur</a>
+    {% if editable %}<button type="button" class="btn btn-outline-primary btn-sm js-add-row" data-after=""><i class="bi bi-plus-lg"></i> Ajouter une ligne / un champ</button>{% endif %}
     <span id="dirty-count" class="small text-warning fw-semibold"></span>
     {% if editable %}<button class="btn btn-primary btn-sm"><i class="bi bi-calculator"></i> Enregistrer et recalculer</button>{% elif b.is_locked %}<span class="badge text-bg-secondary"><i class="bi bi-lock"></i> Verrouillé ({{ b.status_label }})</span>{% endif %}
   </div>
@@ -33,8 +34,14 @@
     <tr class="txt {% if not row.has_input %}no-input{% endif %}"><td colspan="{{ row.label_span }}" class="{% if row.cells %}fw-semibold{% endif %}" style="padding-left:{{ 8 + row.indent*14 }}px">{{ row.label }}{% if row.notes %}<div class="note">{{ row.notes|join(' · ') }}</div>{% endif %}</td>
       {% for c in row.cells %}<td {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %} class="wraptxt">{{ c.text if not c.empty else '' }}</td>{% endfor %}</tr>
     {% else %}
-    <tr class="{{ row.role }} {% if not row.has_input %}no-input{% endif %}">
-      <td colspan="{{ row.label_span }}" class="lbl {% if row.bold or row.role=='total' %}fw-semibold{% endif %}" style="padding-left:{{ 8 + row.indent*14 }}px">{{ row.label }}{% if row.notes %}<div class="note">{{ row.notes|join(' · ') }}</div>{% endif %}</td>
+    <tr class="{{ row.role }} {% if not row.has_input %}no-input{% endif %} {% if row.added %}added-row{% endif %} {% if new_row and row.row == new_row %}new-row{% endif %}" id="r{{ row.row }}">
+      <td colspan="{{ row.label_span }}" class="lbl {% if row.bold or row.role=='total' %}fw-semibold{% endif %}" style="padding-left:{{ 8 + row.indent*14 }}px">
+        {% if editable and (row.can_add or row.added) %}<span class="row-tools">
+          {% if row.added %}<button type="button" class="btn btn-link btn-sm p-0 text-secondary js-edit-row" title="Modifier le libellé" data-id="{{ row.added.id }}" data-row="{{ row.row }}" data-label="{{ row.added.label }}" data-unit="{{ row.added.unit or '' }}" data-note="{{ row.added.note or '' }}" data-has-unit="{{ 1 if row.added.has_unit else 0 }}" data-has-note="{{ 1 if row.added.has_note else 0 }}"><i class="bi bi-pencil"></i></button>
+          <button type="button" class="btn btn-link btn-sm p-0 text-danger js-del-row" title="Supprimer la ligne" data-id="{{ row.added.id }}" data-label="{{ row.added.label }}"><i class="bi bi-trash"></i></button>{% endif %}
+          {% if row.can_add %}<button type="button" class="btn btn-link btn-sm p-0 js-add-row" title="Ajouter une ligne en dessous" data-after="{{ row.row }}"><i class="bi bi-plus-circle"></i></button>{% endif %}
+        </span>{% endif %}
+        {{ row.label }}{% if row.added %} <span class="badge rounded-pill text-bg-info-subtle text-info-emphasis border fw-normal" title="Ligne ajoutée dans ce business plan">{{ 'champ ajouté' if row.added.kind == 'champ' else 'ligne ajoutée' }}</span>{% endif %}{% if row.notes %}<div class="note">{{ row.notes|join(' · ') }}</div>{% endif %}</td>
       {% for c in row.cells %}
         {% if c.empty %}<td {% if c.span > 1 %}colspan="{{ c.span }}"{% endif %}></td>
         {% elif c.input and editable %}
@@ -54,9 +61,51 @@
 {% if editable and view.blocks|selectattr('has_input')|list %}<div class="sticky-save"><span class="small text-muted me-2">Saisie à la française : « 2 300 », « 1,5 », « 15 % ». Cellule en italique = report de l'année précédente.</span><button class="btn btn-primary btn-sm"><i class="bi bi-calculator"></i> Enregistrer et recalculer</button></div>{% endif %}
 </form>
 {% if editable %}<form method="post" action="{{ url_for('bps.reset_sheet', bp_id=b.id, sheet=sheet_name) }}" class="mt-2" onsubmit="return confirm('Rétablir toutes les valeurs du modèle sur cet onglet ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-link text-danger p-0">Rétablir les valeurs du modèle sur cet onglet</button></form>{% endif %}
+{% if editable %}
+{% set add_rows = [] %}{% for blk in view.blocks %}{% for row in blk.rows %}{% if row.can_add %}{% set _ = add_rows.append((blk.title, row)) %}{% endif %}{% endfor %}{% endfor %}
+<div class="modal fade" id="row-modal" tabindex="-1"><div class="modal-dialog"><form class="modal-content" method="post" action="{{ url_for('bps.row_action', bp_id=b.id, sheet=sheet_name) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ajouter">
+  <input type="hidden" name="id" value=""><input type="hidden" name="row" value="">
+  <div class="modal-header"><h6 class="modal-title">Ajouter une ligne – {{ sheet_name }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <div class="mb-2 add-only"><label class="form-label small mb-0">Insérer après</label>
+      <select name="after" class="form-select form-select-sm">{% for title, row in add_rows %}<option value="{{ row.row }}" data-section="{{ title or '' }}">{% if title %}{{ title|truncate(28, True, '…') }} › {% endif %}{{ row.label|truncate(60, True, '…') }}</option>{% endfor %}</select>
+      <div class="form-text">La nouvelle ligne reprend la présentation de cette ligne ; les totaux de la section l'incluent automatiquement.</div></div>
+    <div class="mb-2 add-only"><label class="form-label small mb-0">Type</label>
+      {% for k, lab in row_kinds.items() %}<div class="form-check"><input class="form-check-input" type="radio" name="kind" value="{{ k }}" id="kind-{{ k }}" {% if loop.first %}checked{% endif %}><label class="form-check-label small" for="kind-{{ k }}">{{ lab }}</label></div>{% endfor %}</div>
+    <div class="mb-2"><label class="form-label small mb-0">Libellé *</label><input name="label" class="form-control form-control-sm" required maxlength="200"></div>
+    <div class="mb-2 f-unit"><label class="form-label small mb-0">Unité</label><input name="unit" class="form-control form-control-sm" maxlength="40"></div>
+    <div class="mb-2 f-note"><label class="form-label small mb-0">Commentaire</label><input name="note" class="form-control form-control-sm" maxlength="500"></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Annuler</button><button class="btn btn-sm btn-primary">Enregistrer</button></div>
+</form></div></div>
+<form method="post" id="del-row-form" action="{{ url_for('bps.row_action', bp_id=b.id, sheet=sheet_name) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="supprimer"><input type="hidden" name="id" value=""></form>
+{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/sheet.js') }}"></script>
 <script>
 document.getElementById('show-notes').addEventListener('change',e=>document.querySelector('.native-sheet').classList.toggle('hide-notes',!e.target.checked));
+(function(){
+  const m=document.getElementById('row-modal'); if(!m) return;
+  const modal=new bootstrap.Modal(m), f=m.querySelector('form');
+  const show=(sel,on)=>m.querySelectorAll(sel).forEach(e=>e.classList.toggle('d-none',!on));
+  document.querySelectorAll('.js-add-row').forEach(btn=>btn.addEventListener('click',()=>{
+    f.reset(); f.elements['action'].value='ajouter'; m.querySelector('.modal-title').textContent='Ajouter une ligne – {{ sheet_name|e }}';
+    show('.add-only',true); show('.f-unit',true); show('.f-note',true);
+    if(btn.dataset.after) f.after.value=btn.dataset.after;
+    modal.show(); setTimeout(()=>f.label.focus(),300);
+  }));
+  document.querySelectorAll('.js-edit-row').forEach(btn=>btn.addEventListener('click',()=>{
+    f.reset(); f.elements['action'].value='modifier'; f.elements['id'].value=btn.dataset.id; f.elements['row'].value=btn.dataset.row;
+    m.querySelector('.modal-title').textContent='Modifier la ligne ajoutée';
+    show('.add-only',false); show('.f-unit',btn.dataset.hasUnit==='1'); show('.f-note',btn.dataset.hasNote==='1');
+    f.label.value=btn.dataset.label; f.unit.value=btn.dataset.unit; f.note.value=btn.dataset.note;
+    modal.show();
+  }));
+  document.querySelectorAll('.js-del-row').forEach(btn=>btn.addEventListener('click',()=>{
+    if(!confirm('Supprimer la ligne « '+btn.dataset.label+' » et ses valeurs ?')) return;
+    const d=document.getElementById('del-row-form'); d.elements['id'].value=btn.dataset.id; d.submit();
+  }));
+})();
 const oi=document.getElementById('only-inputs'); if(oi) oi.addEventListener('change',e=>document.querySelector('.native-sheet').classList.toggle('only-inputs',e.target.checked));
 </script>{% endblock %}

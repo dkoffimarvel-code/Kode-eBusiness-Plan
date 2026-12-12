@@ -426,6 +426,8 @@ class BusinessPlan(TimestampMixin, db.Model):
     status = db.Column(db.String(20), nullable=False, default="brouillon")
     currency_id = db.Column(db.Integer, db.ForeignKey("currency.id"), nullable=False)
     description = db.Column(db.Text)
+    # Lignes ajoutées / supprimées dans les onglets (voir engine/structure.py)
+    structure_json = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
     updated_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
 
@@ -451,6 +453,14 @@ class BusinessPlan(TimestampMixin, db.Model):
 
     def overrides(self) -> dict:
         return {(v.sheet, v.cell): v.get() for v in self.values}
+
+    @property
+    def structure(self) -> list:
+        return json.loads(self.structure_json) if self.structure_json else []
+
+    @structure.setter
+    def structure(self, ops: list):
+        self.structure_json = json.dumps(ops, ensure_ascii=False) if ops else None
 
     def __str__(self):
         return f"{self.name} v{self.version}"

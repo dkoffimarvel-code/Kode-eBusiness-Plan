@@ -6,8 +6,8 @@ from flask_login import current_user
 
 from ..extensions import db
 from ..models import BP_STATUSES, BusinessPlan, Client, Currency
-from ..services import (BusinessError, audit, chart_data, compute, create_business_plan, export_bp, kpis,
-                        save_inputs, sheet_grid, sheet_view)
+from ..services import (ROW_KINDS, BusinessError, add_row, audit, chart_data, compute, create_business_plan,
+                        delete_row, edit_row, export_bp, kpis, save_inputs, sheet_grid, sheet_view)
 from . import check_company, permission_required
 
 bp = Blueprint("bps", __name__)
@@ -73,11 +73,45 @@ def sheet(bp_id, sheet):
     if request.args.get("vue") != "grille":
         return render_template("bps/sheet_native.html", b=b, model=model, sheet_name=sheet,
                                view=sheet_view(b, model, values, overrides, sheet), editable=editable,
-                               currencies=_currencies())
+                               currencies=_currencies(), row_kinds=ROW_KINDS,
+                               new_row=request.args.get("nouvelle", type=int))
     grid = sheet_grid(b, model, values, overrides, sheet)
     only_inputs = request.args.get("inputs") == "1"
     return render_template("bps/sheet.html", b=b, model=model, grid=grid, sheet_name=sheet, currencies=_currencies(),
                            only_inputs=only_inputs, editable=("bp.edit" in g.perms and not b.is_locked))
+
+
+@bp.route("/bp/<int:bp_id>/lignes/<path:sheet>", methods=["POST"])
+@permission_required("bp.edit")
+def row_action(bp_id, sheet):
+    """Ajout, modification ou suppression d'une ligne ajoutée dans un onglet."""
+    b = _get(bp_id)
+    action = request.form.get("action")
+    f = request.form
+    anchor = None
+    try:
+        if action == "ajouter":
+            row = add_row(b, sheet, f.get("after", type=int) or 0, f.get("label", ""), kind=f.get("kind", "ligne"),
+                          unit=f.get("unit"), note=f.get("note"), user=current_user)
+            db.session.commit()
+            flash("Ligne ajoutée : saisissez ses valeurs puis enregistrez.", "success")
+            return redirect(url_for("bps.sheet", bp_id=b.id, sheet=sheet, nouvelle=row, _anchor=f"r{row}"))
+        if action == "modifier":
+            edit_row(b, f.get("id", ""), f.get("label", ""), unit=f.get("unit"), note=f.get("note"),
+                     user=current_user)
+            anchor = f"r{f.get('row', type=int) or ''}"
+            msg = "Ligne modifiée."
+        elif action == "supprimer":
+            delete_row(b, f.get("id", ""), user=current_user)
+            msg = "Ligne supprimée – calculs actualisés."
+        else:
+            abort(400)
+        db.session.commit()
+        flash(msg, "success")
+    except BusinessError as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+    return redirect(url_for("bps.sheet", bp_id=b.id, sheet=sheet, _anchor=anchor))
 
 
 @bp.route("/bp/<int:bp_id>/reinitialiser/<path:sheet>", methods=["POST"])
